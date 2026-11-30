@@ -266,7 +266,8 @@ export class SubagentManager {
   }
 
   /**
-   * Join progressing subagent tree work for its root, leaving idle parked inboxes resident.
+   * Join progressing subagent tree work for its root, leaving idle members that
+   * hold queued input or wait for a reporting child resident.
    * @param root - exact live subagent tree root; ordinary members return false.
    * @returns whether work was joined and the host must recheck root completion.
    */
@@ -288,8 +289,7 @@ export class SubagentManager {
           waits.push(item.handle.agent.whenIdle())
           continue
         }
-        const inbox = item.handle.agent.inbox
-        if (item.failureAt === undefined && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) continue
+        if (this.staysResident(item)) continue
         waits.push(Promise.race([item.result.promise.catch(() => undefined), item.poke.promise]))
       }
       if (waits.length > 0) {
@@ -1157,9 +1157,16 @@ export class SubagentManager {
       } finally {
         this.resident.delete(activation.childId)
         activation.releaseSlot()
+        this.wakeCreator(activation)
         activation.result.reject(error)
       }
     })
+  }
+
+  /** Let the resident direct creator re-check settlement once this child has left the tree. */
+  private wakeCreator(activation: Activation): void {
+    const creator = this.resident.get(activation.ancestors.at(-1) as SessionId)
+    if (creator !== undefined) this.wake(creator)
   }
 
   /** Let a settlement watcher re-check residency after relevant state changes. */
@@ -1226,16 +1233,31 @@ export class SubagentManager {
     this.ctx.logger.warn(`subagent "${activation.childId}" activation teardown failed: ${failureMessage(error)}`)
   }
 
-  /** Check pending input before closing admission. */
+  /** Check pending input and reporting children before closing admission. */
   private settlementState(
     activation: LocalActivation,
     observation: PromiseWithResolvers<void>,
   ): SettlementState {
     if (activation.closing !== undefined) return 'closed'
     if (activation.poke !== observation) return 'retry'
-    const inbox = activation.handle.agent.inbox
-    if (activation.failureAt === undefined && (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0)) return 'wait'
+    if (this.staysResident(activation)) return 'wait'
     return 'ready'
+  }
+
+  /**
+   * Whether an idle local Activation keeps its residency: it holds queued
+   * input, or a resident child with parent delivery whose settlement notice it
+   * can still accept. A live failure releases it regardless.
+   */
+  private staysResident(activation: LocalActivation): boolean {
+    if (activation.failureAt !== undefined) return false
+    const inbox = activation.handle.agent.inbox
+    if (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0) return true
+    if (activation.structured?.acceptsInput() === false) return false
+    for (const child of this.resident.values()) {
+      if (child.delivery === 'parent' && child.ancestors.at(-1) === activation.childId) return true
+    }
+    return false
   }
 
   /** Stop and release one instance without affecting its creation descendants. */
@@ -1306,6 +1328,7 @@ export class SubagentManager {
     activation.releaseSlot()
     const terminal: SubagentResult = failure === undefined ? result : { output: [], stopReason: 'error' }
     this.notifySettlement(activation, result)
+    this.wakeCreator(activation)
     // The sole end publication follows resource release and parent notification,
     // before result delivery.
     if (!activation.maintenance) {

@@ -558,8 +558,9 @@ namesOf(agent: Agent): SubagentMemberNames
 async resolveName(caller: Agent, name: string, signal: AbortSignal): Promise<SessionId>
 
 /**
- * Join progressing subagent tree work for its root. Idle members with parked input
- * stay resident without delaying host completion. Ordinary members return false.
+ * Join progressing subagent tree work for its root. Idle members with parked input,
+ * and members waiting only for such children, stay resident without delaying host
+ * completion. Ordinary members return false.
  * @param root - exact live subagent tree root whose member work is awaited.
  * @returns whether work was joined; hosts recheck root idle after true.
  */

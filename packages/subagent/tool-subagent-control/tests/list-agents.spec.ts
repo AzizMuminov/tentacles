@@ -341,7 +341,7 @@ describe('list_agents', () => {
     })
     await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
     const child = ctx.agents.get(started.childId)!
-    const grandchild = await ctx.subagents.startActivation({ delivery: 'parent',
+    const grandchild = await ctx.subagents.startActivation({ delivery: 'caller',
       provider: 'spawn',
       label: 'nested leaf',
       prompt: [{ type: 'text', text: 'leaf work' }], parent: child,
@@ -363,6 +363,46 @@ describe('list_agents', () => {
     )
 
     expect(text(await callTool(ctx, 'list_agents', {}, ctx.agents.get(grandchild.childId)))).toBe(text(result))
+
+    releaseGrandchild.resolve(undefined)
+    await waitNoActivation(ctx, grandchild.childId)
+    await waitNoActivation(ctx, started.childId)
+  })
+
+  it('lists a creator that waits for its reporting child as inactive and counts its slot', async () => {
+    const releaseChild = Promise.withResolvers<undefined>()
+    const releaseGrandchild = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('child'), gate: releaseChild.promise },
+      { chunks: textResponse('grandchild'), gate: releaseGrandchild.promise },
+      { chunks: textResponse('child final') },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    const started = await ctx.subagents.startActivation({ delivery: 'parent',
+      provider: 'spawn',
+      label: 'waiting branch',
+      prompt: [{ type: 'text', text: 'branch work' }], parent,
+      signal: testToolSignal,
+    })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const child = ctx.agents.get(started.childId)!
+    const grandchild = await ctx.subagents.startActivation({ delivery: 'parent',
+      provider: 'spawn',
+      label: 'reporting leaf',
+      prompt: [{ type: 'text', text: 'leaf work' }], parent: child,
+      signal: testToolSignal,
+    })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(2) })
+    releaseChild.resolve(undefined)
+    await child.whenIdle()
+
+    const result = await callTool(ctx, 'list_agents', {}, parent)
+    expect(result.isError).toBe(false)
+    expect(text(result)).toBe(
+      'Subagent capacity: running=2, limit=8\nlead [inactive] — root agent\n'
+      + 'agent-1 [inactive] — waiting branch\n'
+      + 'agent-1/agent-1 [running] — reporting leaf',
+    )
 
     releaseGrandchild.resolve(undefined)
     await waitNoActivation(ctx, grandchild.childId)

@@ -4837,7 +4837,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async waitForTreeWork(root: Agent): Promise<boolean>',
-        description: 'Join progressing subagent tree work for its root. Idle members with parked input stay resident without delaying host completion. Ordinary members return false.',
+        description: 'Join progressing subagent tree work for its root. Idle members with parked input, and members waiting only for such children, stay resident without delaying host completion. Ordinary members return false.',
         parameters: [{ name: 'root', description: 'exact live subagent tree root whose member work is awaited.' }],
         returns: 'whether work was joined; hosts recheck root idle after true.',
       },

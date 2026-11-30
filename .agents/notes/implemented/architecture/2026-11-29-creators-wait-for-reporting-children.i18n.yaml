@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-29-creators-wait-for-reporting-children.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md
+/agent-note-creators-wait-for-reporting-children:
+  en: 071454fe5a8a043f
+  zh: 0405926de407962c
+/agent-note-creators-wait-for-reporting-children/problem:
+  en: 21e6c572b4a71b85
+  zh: 7217461509d06f25
+/agent-note-creators-wait-for-reporting-children/decision:
+  en: f3c57bf18404c1ba
+  zh: c6861938364812ee
+/agent-note-creators-wait-for-reporting-children/alternatives-considered:
+  en: c4c5c545e88add1e
+  zh: ed9b1c8e43ee807b
+/agent-note-creators-wait-for-reporting-children/consequences:
+  en: 5247e4354a874175
+  zh: ddb5848355cb9b73
