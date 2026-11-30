@@ -24,6 +24,7 @@ import { createScope } from '@deepseek-ai/dsh-scope'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime, {
+  STRUCTURED_OUTPUT_TOOL,
   SubagentError,
   SUBAGENT_DESCRIPTOR_VERSION,
 } from '../src/index.ts'
@@ -1813,7 +1814,7 @@ describe('target-only Queue residency routing', () => {
     expect(userTexts(loaded.events)).toEqual(['child task', 'continue without provider'])
   })
 
-  it('cold-resumes a finished creator while its child keeps the same instance', async () => {
+  it('cold-resumes a finished creator while its caller-delivered child keeps the same instance', async () => {
     const releaseCreator = Promise.withResolvers<undefined>()
     const releaseLeaf = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([
@@ -1825,7 +1826,7 @@ describe('target-only Queue residency routing', () => {
     parkParent(ctx, parent)
     const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     const first = ctx.agents.get(creator.childId)!
-    const leaf = await ctx.subagents.startActivation({ ...startSpec(first), delivery: 'parent' })
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(first), delivery: 'caller' })
     const leafAgent = ctx.agents.get(leaf.childId)!
     try {
       releaseCreator.resolve(undefined)
@@ -2083,7 +2084,7 @@ describe('continuable child ownership', () => {
     parkParent(ctx, parent)
     const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     const creatorAgent = ctx.agents.get(creator.childId)!
-    const leaf = await ctx.subagents.startActivation({ ...startSpec(creatorAgent), delivery: 'parent' })
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(creatorAgent), delivery: 'caller' })
     try {
       releaseCreator.resolve(undefined)
       await waitNoActivation(ctx, creator.childId)
@@ -2115,7 +2116,7 @@ describe('continuable child ownership', () => {
     }
   })
 
-  it('releases a finished creator while its child remains owned by the subagent tree root', async () => {
+  it('releases a finished creator while its caller-delivered child remains owned by the subagent tree root', async () => {
     const releaseCreator = Promise.withResolvers<undefined>()
     const releaseLeaf = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([
@@ -2126,7 +2127,7 @@ describe('continuable child ownership', () => {
     parkParent(ctx, parent)
     const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     const child = ctx.agents.get(creator.childId)!
-    const leaf = await ctx.subagents.startActivation({ ...startSpec(child), delivery: 'parent' })
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(child), delivery: 'caller' })
     try {
       releaseCreator.resolve(undefined)
       await waitNoActivation(ctx, creator.childId)
@@ -2190,6 +2191,141 @@ describe('continuable child ownership', () => {
     } finally {
       releaseCreator.resolve(undefined)
       releaseLeaf.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps a finished creator resident until its reporting child settles', async () => {
+    const releaseCreator = Promise.withResolvers<undefined>()
+    const releaseLeaf = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('creator waiting'), gate: releaseCreator.promise },
+      { chunks: textResponse('leaf done'), gate: releaseLeaf.promise },
+      { chunks: textResponse('creator final') },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    parkParent(ctx, parent)
+    const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const creatorAgent = ctx.agents.get(creator.childId)!
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(creatorAgent), delivery: 'parent' })
+    try {
+      releaseCreator.resolve(undefined)
+      await creatorAgent.whenIdle()
+      await passSettlementCheck(ctx, creator.childId)
+      expect(ctx.agents.get(creator.childId)).toBe(creatorAgent)
+      expect(ctx.subagents.capacityOf(parent).running).toBe(2)
+      releaseLeaf.resolve(undefined)
+      await expect(creator.result).resolves.toEqual({ output: [{ type: 'text', text: 'creator final' }], stopReason: 'completed' })
+      expect(ctx.agents.get(leaf.childId)).toBeUndefined()
+      const loaded = await loadStoredSession(ctx.sessionPersistence, creator.childId)
+      expect(loggedNoticeSenders(loaded.events)).toEqual([leaf.childId])
+    } finally {
+      releaseCreator.resolve(undefined)
+      releaseLeaf.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('carries a leaf result up a chain of waiting creators', async () => {
+    const releaseUpper = Promise.withResolvers<undefined>()
+    const releaseMiddle = Promise.withResolvers<undefined>()
+    const releaseLeaf = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('upper waiting'), gate: releaseUpper.promise },
+      { chunks: textResponse('middle waiting'), gate: releaseMiddle.promise },
+      { chunks: textResponse('leaf done'), gate: releaseLeaf.promise },
+      { chunks: textResponse('middle final') },
+      { chunks: textResponse('upper final') },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    parkParent(ctx, parent)
+    const upper = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const upperAgent = ctx.agents.get(upper.childId)!
+    const middle = await ctx.subagents.startActivation({ ...startSpec(upperAgent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(2) })
+    const middleAgent = ctx.agents.get(middle.childId)!
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(middleAgent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(3) })
+    try {
+      releaseUpper.resolve(undefined)
+      releaseMiddle.resolve(undefined)
+      await Promise.all([upperAgent.whenIdle(), middleAgent.whenIdle()])
+      releaseLeaf.resolve(undefined)
+      await expect(upper.result).resolves.toEqual({ output: [{ type: 'text', text: 'upper final' }], stopReason: 'completed' })
+      await expect(middle.result).resolves.toEqual({ output: [{ type: 'text', text: 'middle final' }], stopReason: 'completed' })
+      const middleLog = await loadStoredSession(ctx.sessionPersistence, middle.childId)
+      const upperLog = await loadStoredSession(ctx.sessionPersistence, upper.childId)
+      expect(loggedNoticeSenders(middleLog.events)).toEqual([leaf.childId])
+      expect(loggedNoticeSenders(upperLog.events)).toEqual([middle.childId])
+    } finally {
+      releaseUpper.resolve(undefined)
+      releaseMiddle.resolve(undefined)
+      releaseLeaf.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('settles a creator that captured its structured result while its reporting child still runs', async () => {
+    const releaseCreator = Promise.withResolvers<undefined>()
+    const releaseLeaf = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: toolCallResponse('capture', STRUCTURED_OUTPUT_TOOL, { answer: 42 }), gate: releaseCreator.promise },
+      { chunks: textResponse('leaf'), gate: releaseLeaf.promise },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    parkParent(ctx, parent)
+    const creator = await ctx.subagents.startActivation({
+      ...startSpec(parent),
+      delivery: 'parent',
+      outputSchema: { type: 'object', properties: { answer: { type: 'number' } }, required: ['answer'] },
+    })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const leaf = await ctx.subagents.startActivation({ ...startSpec(ctx.agents.get(creator.childId)!), delivery: 'parent' })
+    try {
+      releaseCreator.resolve(undefined)
+      await expect(creator.result).resolves.toMatchObject({ stopReason: 'completed', structured: { answer: 42 } })
+      expect(ctx.agents.get(leaf.childId)).toBeDefined()
+    } finally {
+      releaseCreator.resolve(undefined)
+      releaseLeaf.resolve(undefined)
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('completes the host while a creator waits for a parked reporting child', async () => {
+    const releaseCreator = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([{ chunks: textResponse('creator waiting'), gate: releaseCreator.promise }])
+    const { ctx, parent } = await setupWith(adapter)
+    parkParent(ctx, parent)
+    const creator = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    const creatorAgent = ctx.agents.get(creator.childId)!
+    const entered = Promise.withResolvers<Agent>()
+    const releaseLeafStep = Promise.withResolvers<undefined>()
+    ctx.on('agent/pre-step', async ({ agent }, next) => {
+      if (agent === parent || agent === creatorAgent) return next()
+      entered.resolve(agent)
+      await releaseLeafStep.promise
+      return next()
+    })
+    try {
+      const leaf = await ctx.subagents.startActivation({ ...startSpec(creatorAgent), delivery: 'parent' })
+      const leafAgent = await entered.promise
+      leafAgent.steer(createUserMessage({ content: message('parked correction'), source: { kind: 'user' } }))
+      ctx.subagents.interrupt(leaf.childId, { kind: 'ancestor', agent: parent })
+      releaseLeafStep.resolve(undefined)
+      await leafAgent.whenIdle()
+      expect(leafAgent.inbox.nextStep).toHaveLength(1)
+      releaseCreator.resolve(undefined)
+      await creatorAgent.whenIdle()
+      await expect(ctx.subagents.waitForTreeWork(parent)).resolves.toBe(false)
+      expect(ctx.agents.get(creator.childId)).toBe(creatorAgent)
+      expect(ctx.agents.get(leaf.childId)).toBe(leafAgent)
+    } finally {
+      releaseCreator.resolve(undefined)
+      releaseLeafStep.resolve(undefined)
       await ctx.fiber.dispose()
     }
   })
@@ -3719,6 +3855,13 @@ describe('continuable review regressions', () => {
     expect(hasUserText(loaded.events, 'queued')).toBe(true)
   })
 })
+
+/** Senders of the settlement notices recorded in stored Session events, in log order. */
+function loggedNoticeSenders(events: readonly SessionEvent[]): SessionId[] {
+  return events.flatMap(event => event.type === 'user/message' && event.data.source.kind === 'subagent-settled'
+    ? [event.data.source.senderSessionId]
+    : [])
+}
 
 /** Every settlement notice this agent received, in order, as flat text. */
 function settlementNotices(agent: Agent) {
