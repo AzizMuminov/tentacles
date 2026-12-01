@@ -284,7 +284,7 @@ describe('web e2e: plugin configuration pages', () => {
     const depth = panel.getByLabel('最大递归深度', { exact: true })
     const capacity = panel.getByLabel('子智能体并行数量上限', { exact: true })
     expect(await depth.inputValue()).toBe('1')
-    expect(await capacity.inputValue()).toBe('8')
+    expect(await capacity.inputValue()).toBe('32')
     await depth.fill('2')
     await capacity.fill('12')
     await panel.getByRole('button', { name: '保存', exact: true }).click()
@@ -307,7 +307,7 @@ describe('web e2e: plugin configuration pages', () => {
     await openPlugins()
     await openPage(panel, '子智能体')
     expect(await depth.inputValue()).toBe('1')
-    expect(await capacity.inputValue()).toBe('8')
+    expect(await capacity.inputValue()).toBe('32')
     await panel.getByRole('button', { name: '返回插件', exact: true }).click()
   })
 

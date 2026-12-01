@@ -122,8 +122,8 @@ describe('list_agents', () => {
 
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
-    expect(text(result)).toBe('Subagent capacity: running=0, limit=8\nlead [inactive] — root agent\nagent-1 [inactive] — workflow child')
-    expect(result.isError ? undefined : result.value).toEqual({ running: 0, limit: 8, agents: [
+    expect(text(result)).toBe('Subagent capacity: running=0, limit=32\nlead [inactive] — root agent\nagent-1 [inactive] — workflow child')
+    expect(result.isError ? undefined : result.value).toEqual({ running: 0, limit: 32, agents: [
       { name: 'lead', status: 'inactive', description: 'root agent' },
       { name: 'agent-1', status: 'inactive', description: 'workflow child' },
     ] })
@@ -137,7 +137,7 @@ describe('list_agents', () => {
     })
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
-    expect(text(result)).toBe('Subagent capacity: running=0, limit=8\nlead [inactive] — root agent')
+    expect(text(result)).toBe('Subagent capacity: running=0, limit=32\nlead [inactive] — root agent')
   })
 
   it('counts a live external child even though it has no member row', async () => {
@@ -157,7 +157,7 @@ describe('list_agents', () => {
     try {
       const listed = await callTool(ctx, 'list_agents', {}, parent)
       expect(listed.isError ? undefined : listed.value).toEqual({
-        running: 1, limit: 8,
+        running: 1, limit: 32,
         agents: [{ name: 'lead', status: 'inactive', description: 'root agent' }],
       })
     } finally {
@@ -166,7 +166,7 @@ describe('list_agents', () => {
       await started.dispose()
     }
     const settled = await callTool(ctx, 'list_agents', {}, parent)
-    expect(settled.isError ? undefined : settled.value).toMatchObject({ running: 0, limit: 8 })
+    expect(settled.isError ? undefined : settled.value).toMatchObject({ running: 0, limit: 32 })
   })
 
   it('registers list_agents once, globally, without parameters', async () => {
@@ -188,7 +188,7 @@ describe('list_agents', () => {
     await ctx.sessions.flush(parent.session)
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
-    expect(text(result)).toBe('Subagent capacity: running=0, limit=8\nlead [inactive] — root agent')
+    expect(text(result)).toBe('Subagent capacity: running=0, limit=32\nlead [inactive] — root agent')
   })
 
   it('renders direct children in array order with registry statuses', async () => {
@@ -244,7 +244,7 @@ describe('list_agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
     expect(text(result)).toBe(
-      'Subagent capacity: running=0, limit=8\nlead [inactive] — root agent\n'
+      'Subagent capacity: running=0, limit=32\nlead [inactive] — root agent\n'
       + `${started.childId} [inactive] — real child\n`
       + 'runner [running] — still working\n'
       + 'waiting-child [inactive] — waiting on descendants',
@@ -278,7 +278,7 @@ describe('list_agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
     expect(text(result)).toBe(
-      'Subagent capacity: running=0, limit=8\nlead [inactive] — root agent\n'
+      'Subagent capacity: running=0, limit=32\nlead [inactive] — root agent\n'
       + 'historical-one-shot [unavailable]\n'
       + 'agent-1 [inactive] — summarize the doc',
     )
@@ -357,7 +357,7 @@ describe('list_agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
     expect(text(result)).toBe(
-      'Subagent capacity: running=1, limit=8\nlead [inactive] — root agent\n'
+      'Subagent capacity: running=1, limit=32\nlead [inactive] — root agent\n'
       + 'agent-1 [inactive] — waiting branch\n'
       + 'agent-1/agent-1 [running] — nested leaf',
     )
@@ -399,7 +399,7 @@ describe('list_agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
     expect(text(result)).toBe(
-      'Subagent capacity: running=2, limit=8\nlead [inactive] — root agent\n'
+      'Subagent capacity: running=2, limit=32\nlead [inactive] — root agent\n'
       + 'agent-1 [inactive] — waiting branch\n'
       + 'agent-1/agent-1 [running] — reporting leaf',
     )
@@ -445,7 +445,7 @@ describe('list_agents', () => {
     const result = await callTool(ctx, 'list_agents', {}, parent)
     expect(result.isError).toBe(false)
     expect(text(result)).toBe(
-      'Subagent capacity: running=0, limit=8\nlead [inactive] — root agent\n'
+      'Subagent capacity: running=0, limit=32\nlead [inactive] — root agent\n'
       + 'deep-leaf [inactive] — deep leaf\n'
       + 'broken-node [unavailable]',
     )
@@ -475,7 +475,7 @@ describe('list_agents', () => {
     await vi.waitFor(() => { expect(adapter.requests).toHaveLength(4) })
 
     const expected = [
-      'Subagent capacity: running=2, limit=8\nlead [inactive] — root agent',
+      'Subagent capacity: running=2, limit=32\nlead [inactive] — root agent',
       'agent-1 [running] — alpha task',
       'agent-2 [inactive] — beta task',
       'agent-3 [inactive] — gamma task',
