@@ -46,7 +46,7 @@ The tool returns the child's name immediately. The parent receives a completion 
 
 ### Delegation settings
 
-The limits section on the **Plugins → Subagent** page edits the Host’s `subagent` settings section. User values override this plugin's composition; reset removes the user override. `maxDepth` defaults to `1` and supplies the delegation tools' depth when their own configuration omits it. An explicit tool depth, including `provider-managed`, takes precedence. Depth `0` disables delegation through tools inheriting this setting; depth `1` permits direct children only. Changes apply on the next delegation attempt. Direct service callers continue to supply their own optional request depth.
+The limits section on the **Plugins → Subagent** page edits the Host’s `subagent` settings section. User values override this plugin's composition; reset removes the user override. `maxDepth` defaults to `10` and supplies the delegation tools' depth when their own configuration omits it. An explicit tool depth, including `provider-managed`, takes precedence. Depth `0` disables delegation through tools inheriting this setting; depth `1` permits direct children only. Changes apply on the next delegation attempt. Direct service callers continue to supply their own optional request depth.
 
 ### Activation capacity
 
@@ -267,7 +267,7 @@ These limits define when the seam is a poor fit or needs special operational car
 - **Messaging stays within one tree** — targets must be the root or continuable members. Only the restored target consumes activation capacity. Browser prompts retain their separate human Queue-or-Steer control path.
 - **Wake gap during cancellation convergence** — a follow-up accepted after an interrupt signal but before the Agent becomes idle stays queued until another waking send.
 - **Parked input retains an Activation** — queued input, including input returned after a failed or stopped pre-step, keeps an idle child and its live ancestors resident until a waking delivery claims it, a queue mutation removes it, or manager teardown discards it. Host completion joins active work, pending child creation, and resource cleanup. A subtree containing only idle parked inboxes can remain resident after host completion.
-- **Waiting creators hold capacity** — a member waiting for a reporting child keeps its slot, so a delegation chain occupies one slot per level and cannot grow deeper than `maxActiveSubagents`. Raise that limit together with `maxDepth` for deep trees.
+- **Waiting creators hold capacity** — a member waiting for a reporting child keeps its slot, so a delegation chain occupies one slot per level and cannot grow deeper than `maxActiveSubagents`. The defaults fit one full 10-level chain and 22 other members; raise that limit together with `maxDepth` for deeper trees.
 - **Process-local residency** — the Activation inbox and ownership graph do not coordinate two harness processes; concurrent access to one persistence store needs a durable mailbox and cross-process lease protocol.
 - **No replay of accepted-but-unlogged messages** — a crash can lose an accepted prompt that never reached the child's session log; the lost message is not replayed automatically.
 - **Lifecycle events are observe-only** — a run-affecting `subagent/end` continuation or decision API waits for a concrete consumer.

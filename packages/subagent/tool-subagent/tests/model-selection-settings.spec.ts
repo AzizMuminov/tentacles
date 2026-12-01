@@ -371,7 +371,7 @@ it('reads the saved default depth at each delegation without remounting the tool
       .contexts.find(part => part.name === 'tool:subagent:depth')?.text).toBe('')
     await subagentConfigs.get(ctx)!.update({ maxDepth: 0 })
     await callSubagent(ctx, { description: 'disabled', prompt: 'work' })
-    expect(depths).toEqual([1, 5, 0])
+    expect(depths).toEqual([10, 5, 0])
   } finally {
     await ctx.fiber.dispose()
   }

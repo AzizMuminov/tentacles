@@ -4622,7 +4622,7 @@ export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 export interface Config {
   /** Maximum live children sharing uninterrupted continuable parent links; defaults to 32. */
   maxActiveSubagents: Volatile<number>
-  /** Default delegation depth for tools without an explicit limit; defaults to 1. */
+  /** Default delegation depth for tools without an explicit limit; defaults to 10. */
   maxDepth: Volatile<number>
 }
 ```
@@ -5657,7 +5657,7 @@ export interface Config extends PresetSelectionConfig {
    * start; the tool remains model-visible so runtime policy owns rejection.
    * `'provider-managed'` is for an out-of-process provider whose recursion
    * budget belongs to the child runtime or its own deployment. Omission reads
-   * the current Host subagent depth setting (default `1`) at each delegation.
+   * the current Host subagent depth setting (default `10`) at each delegation.
    */
   maxDepth?: number | 'provider-managed'
 }

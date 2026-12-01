@@ -1034,11 +1034,11 @@ describe('depth budget configuration', () => {
     return { ctx, requests }
   }
 
-  it('defaults maxDepth to 1 and forwards it in the start request', async () => {
+  it('defaults maxDepth to 10 and forwards it in the start request', async () => {
     const { ctx, requests } = await captureSetup()
     await callSubagent(ctx, { description: 'd', prompt: 'p' })
     expect(requests[0]?.label).toBe('d')
-    expect(requests[0]?.maxDepth).toBe(1)
+    expect(requests[0]?.maxDepth).toBe(10)
   })
 
   it('rejects a numeric maxDepth on a provider without the depthLimit capability at mount', async () => {

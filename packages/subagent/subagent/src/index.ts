@@ -190,14 +190,14 @@ interface BrowserPromptSource {
 export interface Config {
   /** Maximum live children sharing uninterrupted continuable parent links; defaults to 32. */
   maxActiveSubagents: Volatile<number>
-  /** Default delegation depth for tools without an explicit limit; defaults to 1. */
+  /** Default delegation depth for tools without an explicit limit; defaults to 10. */
   maxDepth: Volatile<number>
 }
 
 /** Named provider registry with managed activations, durable discovery, and local child messaging. */
 export class SubagentRuntime extends TypertRemoteService {
   static Config = z.object({
-    maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(1).volatile(),
+    maxDepth: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(10).volatile(),
     maxActiveSubagents: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(32).volatile(),
   })
   static inject = ['workingDirectory', 'sessionProjections']
