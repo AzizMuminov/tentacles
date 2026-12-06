@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-05-role-scoped-delegation-knowledge.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-05-role-scoped-delegation-knowledge.md
+/agent-note-delegation-knowledge-follows-the-agent-s-role:
+  en: 04e736044e26ba70
+  zh: 2d2e7b17f9bbd62e
+/agent-note-delegation-knowledge-follows-the-agent-s-role/problem:
+  en: 19f4032906c3ad24
+  zh: f2dfdc160ca595f6
+/agent-note-delegation-knowledge-follows-the-agent-s-role/proposal:
+  en: 268535f2befa0f22
+  zh: b833164f9b9300be
+/agent-note-delegation-knowledge-follows-the-agent-s-role/evidence:
+  en: 3a6a48e7ac2948f3
+  zh: d213bfdb55562285
+/agent-note-delegation-knowledge-follows-the-agent-s-role/alternatives-considered:
+  en: d153b0b799ee161c
+  zh: fd1cd94927e1f941
+/agent-note-delegation-knowledge-follows-the-agent-s-role/acceptance-criteria:
+  en: fc7fbb4f2024a1a5
+  zh: 0865fce6a74b4226
+/agent-note-delegation-knowledge-follows-the-agent-s-role/risks:
+  en: 263adbf99a8dac55
+  zh: d33be0e451a20855
