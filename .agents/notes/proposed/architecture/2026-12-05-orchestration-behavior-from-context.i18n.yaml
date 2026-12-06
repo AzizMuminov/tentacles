@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-05-orchestration-behavior-from-context.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-05-orchestration-behavior-from-context.md
+/agent-note-orchestration-behavior-comes-from-context:
+  en: a1a4bc6b9e652114
+  zh: 5f6f6d55ed9ca3b5
+/agent-note-orchestration-behavior-comes-from-context/problem:
+  en: 3f60fcff99445d91
+  zh: 88cbe09eafd13f29
+/agent-note-orchestration-behavior-comes-from-context/proposal:
+  en: 318319cca99e34e1
+  zh: ac43659d3c02023d
+/agent-note-orchestration-behavior-comes-from-context/evidence:
+  en: 1a95b633cf5ec3d3
+  zh: 58a7154a63c2467f
+/agent-note-orchestration-behavior-comes-from-context/alternatives-considered:
+  en: 6124b6f3d876cea7
+  zh: e2a7b3fa40708172
+/agent-note-orchestration-behavior-comes-from-context/acceptance-criteria:
+  en: 44e227fe6efa3071
+  zh: 6485424221df914b
+/agent-note-orchestration-behavior-comes-from-context/risks:
+  en: 38dc7e672919c3d5
+  zh: 723e81a40568184f
