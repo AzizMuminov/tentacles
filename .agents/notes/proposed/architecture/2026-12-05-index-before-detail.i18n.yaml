@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for 2026-12-05-index-before-detail.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-05-index-before-detail.md
+/agent-note-agents-receive-an-index-before-detail:
+  en: 3783acc3dbe68963
+  zh: 5add4457a78bfa2b
+/agent-note-agents-receive-an-index-before-detail/problem:
+  en: d31f0f4fa3b1ec2d
+  zh: ee41e016d0252c17
+/agent-note-agents-receive-an-index-before-detail/proposal:
+  en: f70e2d7816fb9330
+  zh: a3010d9132f84604
+/agent-note-agents-receive-an-index-before-detail/evidence:
+  en: 3df3c7587fd9dba0
+  zh: 6ba03896e4333e3e
+/agent-note-agents-receive-an-index-before-detail/alternatives-considered:
+  en: f078e22ffbb737fb
+  zh: d410a762747302af
+/agent-note-agents-receive-an-index-before-detail/acceptance-criteria:
+  en: 2892e4a726c4686f
+  zh: 5004d1c72ddf9bca
+/agent-note-agents-receive-an-index-before-detail/risks:
+  en: 0823a7af8909d3ce
+  zh: b8d3add63a8f7dc1
