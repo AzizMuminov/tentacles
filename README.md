@@ -1,3 +1,9 @@
+<p align="center">
+  <img src="docs/assets/tentacles/octopus.png" alt="Purple pixel-art octopus with a tentacle on each of eight laptop keyboards" width="256">
+</p>
+<h1 align="center">Tentacles</h1>
+<p align="center">A work-in-progress fork of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> that turns it into an LLM orchestrator built on subagents nested up to 10 levels deep.<br>The rest of this page is the upstream README.</p>
+
 # DeepSeek Harness
 
 English | [中文](README.zh.md)

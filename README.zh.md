@@ -1,3 +1,9 @@
+<p align="center">
+  <img src="docs/assets/tentacles/octopus.png" alt="紫色像素风章鱼，八条触手各搭在一台笔记本电脑的键盘上" width="256">
+</p>
+<h1 align="center">Tentacles</h1>
+<p align="center"><a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 的一个开发中的 fork，目标是把它变成基于 subagent、嵌套最多 10 层的 LLM 编排器。<br>本页其余内容是上游项目的 README。</p>
+
 # DeepSeek Harness
 
 [English](README.md) | 中文
