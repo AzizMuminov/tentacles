@@ -25,6 +25,8 @@ dsh rescue --from-default-profile web
 dsh rescue
 ```
 
+在启动环境中设置 `DSH_HTTP2=off`，进程的每个出站请求都改走 HTTP/1.1，每个并发请求各用一条连接。默认情况下，发往同一源站的所有请求（包括每个 Agent 的模型请求）共用一条 HTTP/2 连接；上行链路占满、请求体迟迟发不完时，服务器可能重置这条连接上的流，这些重置在 Session 日志中表现为 `Connection error.` 重试。其他任何取值都会让启动在 profile 启动之前失败。
+
 ### 应用参数
 
 启动器自身的 flag 必须写在最前面，并在遇到第一个无法识别的 token 时结束；从该 token 开始的所有内容都会通过 `ctx.cmdlineArgs` 原样交给已启动的 profile，注入该 profile 的任意应用插件都可以解析这些内容（[`dsh-cmdline`](../../../packages/boot/cmdline/README.zh.md)）。因此，`dsh rescue --from-default-profile web --no-open` 会先重置 rescue，再把 `--no-open` 交给 Web；`dsh --profile web --port 8080` 会将 `--port` 交给 web 应用；`dsh --profile web --help` 只打印该应用的帮助信息，不启动应用；`dsh --help` 没有可供交付参数的 profile，因此会打印启动器自身的帮助信息。`-V`/`--version` 位于应用参数边界之前时，会打印启动器的版本。

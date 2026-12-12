@@ -25,6 +25,8 @@ dsh rescue --from-default-profile web
 dsh rescue
 ```
 
+Set `DSH_HTTP2=off` in the launch environment to send every outbound request of the process over HTTP/1.1, each concurrent request on a connection of its own. By default all requests to one origin, including every agent's model requests, share one HTTP/2 connection, and a server can reset the streams on it while a saturated uplink delays request bodies; those resets reach the Session log as `Connection error.` retries. Any other value fails the launch before the profile boots.
+
 ### App arguments
 
 The launcher's flags come first and end at the first token it does not recognize; everything from there on is handed to the booted profile verbatim through `ctx.cmdlineArgs`, where any injected app plugin may parse it ([`dsh-cmdline`](../../../packages/boot/cmdline/README.md)). `dsh rescue --from-default-profile web --no-open` therefore resets rescue before handing `--no-open` to Web, `dsh --profile web --port 8080` reaches the web app's `--port`, `dsh --profile web --help` prints that app's help and boots nothing, and `dsh --help` (no profile to hand it to) prints the launcher's own. `-V`/`--version` prints the launcher's version when it appears before the app-argument boundary.

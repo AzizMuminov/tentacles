@@ -141,7 +141,7 @@ describe('runProfile with an application-owned profile', () => {
         environment, profile: 'desktop', resolvedProfile: runtime,
         patchFiles: [relative(process.cwd(), overlay)], args: ['--port', '0', '--no-open'],
       })
-      expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
+      expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function), {})
       const resolution = vi.mocked(createRuntimeResolution).mock.settledResults
         .find(result => result.type === 'fulfilled')?.value
       expect(resolution?.profileDir).toBe(home)
@@ -212,5 +212,32 @@ describe('profile User-Agent suffix', () => {
       resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
     })).rejects.toBe(failure)
     expect(seen).toBe('dsh-profile/my%20web')
+  })
+
+  it('hands the launch environment\'s HTTP/2 choice to the outbound install', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-profile-http2-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    vi.spyOn(process, 'on').mockReturnValue(process)
+    vi.mocked(installProxyFromEnvironment).mockReset().mockResolvedValue(async () => {})
+    const failure = new Error('stop after the install')
+    vi.mocked(boot).mockImplementation(() => Promise.reject(failure))
+    const profile: Profile = { skippedBundles: [],
+      name: 'my web', dir: home, patchPath: join(home, 'cordis.patch.yml'), patches: [], layers: [],
+    }
+    const resolvedProfile = { profile, installAnchor: join(home, 'runtime/package.json') }
+    const off = createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_HTTP2: 'off' } }])
+    await expect(runProfile({ environment: off, profile: 'my web', patchFiles: [], args: [], resolvedProfile }))
+      .rejects.toBe(failure)
+    expect(installProxyFromEnvironment).toHaveBeenCalledWith(off, expect.any(Function), { allowH2: false })
+
+    vi.mocked(installProxyFromEnvironment).mockClear()
+    const mistyped = createLaunchEnvironmentSnapshot([{ source: 'process', values: { DSH_HTTP2: 'false' } }])
+    await expect(runProfile({ environment: mistyped, profile: 'my web', patchFiles: [], args: [], resolvedProfile }))
+      .rejects.toThrow('dsh: DSH_HTTP2 accepts only "off"; unset it to keep HTTP/2')
+    expect(installProxyFromEnvironment).not.toHaveBeenCalled()
   })
 })
