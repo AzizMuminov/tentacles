@@ -186,6 +186,9 @@ importers:
       '@deepseek-ai/dsh-web-fetch-http':
         specifier: workspace:*
         version: link:packages/web/web-fetch-http
+      '@deepseek-ai/dsh-web-search-openrouter':
+        specifier: workspace:*
+        version: link:packages/experimental/web-search-openrouter
       '@deepseek-ai/dsh-wecom':
         specifier: workspace:*
         version: link:packages/connector/wecom
@@ -778,6 +781,9 @@ importers:
       '@deepseek-ai/dsh-user-approval':
         specifier: workspace:*
         version: link:../../packages/interaction/user-approval
+      '@deepseek-ai/dsh-web-search-openrouter':
+        specifier: workspace:*
+        version: link:../../packages/experimental/web-search-openrouter
       '@deepseek-ai/dsh-webhook':
         specifier: workspace:*
         version: link:../../packages/experimental/webhook
@@ -14274,6 +14280,19 @@ importers:
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
+
+  packages/experimental/web-search-openrouter:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-web':
+        specifier: workspace:*
+        version: link:../../web/web
 
   packages/experimental/webhook:
     dependencies:
