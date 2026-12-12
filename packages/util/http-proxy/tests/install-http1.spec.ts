@@ -130,6 +130,24 @@ describe('HTTP/2 is opt-out, not the default', () => {
     }
   })
 
+  it('installs a direct dispatcher pinned to HTTP/1.1 when the user exported no proxy', async () => {
+    const dispose = await installProxyFromEnvironment(env({}), () => undefined, { allowH2: false })
+    try {
+      expect(constructed).toEqual([{ kind: 'Agent', options: { allowH2: false } }])
+    } finally {
+      await dispose()
+    }
+  })
+
+  it('constructs no dispatcher when the user exported no proxy and the caller made no choice', async () => {
+    const dispose = await installProxyFromEnvironment(env({}), () => undefined)
+    try {
+      expect(constructed).toEqual([])
+    } finally {
+      await dispose()
+    }
+  })
+
   it('pins the direct dispatcher of a policy layered over an installed proxy', async () => {
     const disposeOuter = await installProxyFromEnvironment(env({ HTTP_PROXY: 'http://127.0.0.1:9' }), () => undefined)
     try {

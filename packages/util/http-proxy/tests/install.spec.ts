@@ -186,6 +186,23 @@ describe('installProxyFromEnvironment', () => {
     }
   })
 
+  it('installs a direct dispatcher for the caller\'s transport choice when the user exported none', async () => {
+    const before = getGlobalDispatcher()
+    process.env.HTTP_PROXY = 'http://untouched.example'
+    const dispose = await installProxyFromEnvironment(env({}), () => undefined, { allowH2: false })
+    try {
+      expect(getGlobalDispatcher()).not.toBe(before)
+      expect(process.env.HTTP_PROXY).toBe('http://untouched.example')
+      expect(proxyRouteFor(new URL(proxyTarget))).toEqual({ proxied: false })
+      await expect((await fetch(originUrl)).text()).resolves.toBe('DIRECT')
+    } finally {
+      await dispose()
+      delete process.env.HTTP_PROXY
+    }
+    expect(getGlobalDispatcher()).toBe(before)
+    expect(proxyEnvironmentForChild()).toEqual({})
+  })
+
   it('keeps a scheme direct when the policy refused the proxy the user named for it', async () => {
     // What `HTTPS_PROXY=socks5://…` plus `HTTP_PROXY=http://p` resolves to: http proxied, https
     // direct. undici's own EnvHttpProxyAgent cannot express this — with no HTTPS proxy present it
