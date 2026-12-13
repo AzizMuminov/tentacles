@@ -1,0 +1,82 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/web-search-openrouter/README.md
+/:
+  en: 491a2eca81cfd066
+  zh: 2dc5ffa39a3ec6f4
+/deepseek-ai-dsh-web-search-openrouter:
+  en: d7e8ea5b4460bd3d
+  zh: b1ad4c77b42be20a
+/deepseek-ai-dsh-web-search-openrouter/summary:
+  en: 7c873d7ea3ef2993
+  zh: 6a64e2f69363f978
+/deepseek-ai-dsh-web-search-openrouter/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-web-search-openrouter/use-this-package:
+  en: 8710280ea4dcd8e8
+  zh: 906ce011b79b95c6
+/deepseek-ai-dsh-web-search-openrouter/use-this-package/when-to-choose-it:
+  en: 7cdef5b9ad1f8133
+  zh: 6e9fba6a1997c362
+/deepseek-ai-dsh-web-search-openrouter/use-this-package/minimal-configuration:
+  en: 09c8059a4063bbf4
+  zh: 289e2b18d2659640
+/deepseek-ai-dsh-web-search-openrouter/use-this-package/what-a-search-returns:
+  en: 7ba02b4cb0d4c7b3
+  zh: 002dd633b02caef3
+/deepseek-ai-dsh-web-search-openrouter/use-this-package/failures-and-recovery:
+  en: 7a97c141479870e0
+  zh: ebf01696aaae81c3
+/deepseek-ai-dsh-web-search-openrouter/understand-the-implementation:
+  en: 048fd574eb9c8ccc
+  zh: 533802ca6cf78e85
+/deepseek-ai-dsh-web-search-openrouter/understand-the-implementation/design-concept:
+  en: 487e38c77849fc65
+  zh: fbcb63767f41ad83
+/deepseek-ai-dsh-web-search-openrouter/understand-the-implementation/request-flow:
+  en: 120e2de5ee99bcb5
+  zh: ed9b0551f4d2790d
+/deepseek-ai-dsh-web-search-openrouter/understand-the-implementation/availability-and-readiness:
+  en: 06270c6d774f5b0e
+  zh: 39dbf942b65c3025
+/deepseek-ai-dsh-web-search-openrouter/understand-the-implementation/source-map:
+  en: eae721c45b1446a1
+  zh: 78597aed610618ce
+/deepseek-ai-dsh-web-search-openrouter/further-exploration:
+  en: 393f8cbfdcb47c96
+  zh: b8b49b189784ee6c
+/deepseek-ai-dsh-web-search-openrouter/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-web-search-openrouter/model-experience/auxiliary-openrouter-search-request:
+  en: e6b6f72e215541bc
+  zh: a459b87b0502c242
+/deepseek-ai-dsh-web-search-openrouter/model-experience/auxiliary-openrouter-search-request/what-the-model-sees:
+  en: e8f8bdab05593e08
+  zh: 4a3478da1ed2d9d1
+/deepseek-ai-dsh-web-search-openrouter/model-experience/auxiliary-openrouter-search-request/token-effect:
+  en: 33af32ebe5086e18
+  zh: 0778d6f7573a977f
+/deepseek-ai-dsh-web-search-openrouter/model-experience/auxiliary-openrouter-search-request/kv-cache-effect:
+  en: 04522334e671ae5a
+  zh: 70ad31d70a394ddf
+/deepseek-ai-dsh-web-search-openrouter/model-experience/conversation-tool-result-indirectly:
+  en: 666f5753c99783ab
+  zh: c3e53adc67ec34dc
+/deepseek-ai-dsh-web-search-openrouter/model-experience/conversation-tool-result-indirectly/what-the-model-sees:
+  en: b0c7694fe9fffe85
+  zh: 5de644bcee413a41
+/deepseek-ai-dsh-web-search-openrouter/model-experience/conversation-tool-result-indirectly/token-effect:
+  en: 4062285871c29399
+  zh: 058ddd7b0ecee107
+/deepseek-ai-dsh-web-search-openrouter/model-experience/conversation-tool-result-indirectly/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-web-search-openrouter/known-limitations-and-deferred-work:
+  en: 8e820dc677f44d15
+  zh: d2243dfc92e09488
+/deepseek-ai-dsh-web-search-openrouter/known-limitations-and-deferred-work/dev-note:
+  en: 1a7eabd305e5aded
+  zh: c30c4e61b22fa340
