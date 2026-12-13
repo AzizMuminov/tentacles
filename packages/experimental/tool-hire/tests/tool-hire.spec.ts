@@ -1322,7 +1322,7 @@ describe('dsh-tool-hire: the work one agent does itself', () => {
     expect(review.value).toMatchObject({ status: 'fix' })
     expect((await build()).isError).toBe(false)
 
-    expect(ctx.tools.get('hire')!.description).toContain('You may make 2 tool calls of your own each time you receive work; hiring, messages and handing in are not counted. Past that your calls are refused, so give out what you cannot finish within them.\nRoles:')
+    expect(ctx.tools.get('hire')!.description).toContain('You may make 2 tool calls of your own each time you receive work; hiring, messages and handing in are not counted. Past that your calls are refused, so give out what you cannot finish within them.\n\nRoles:')
   })
 
   it('tells an agent that nobody hired, and one that cannot hire, what is left to it', async () => {
@@ -1523,7 +1523,7 @@ describe('dsh-tool-hire: goal lists', () => {
       'Hire independent agents together in one message.',
       'The work you hire for is a list of goals, reached one at a time and in order. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.',
       'Roles:\n- worker: Builds one piece and hands it in.',
-    ].join('\n'))
+    ].join('\n\n'))
     expect(tool.parameters).toMatchObject({
       properties: {
         task: { description: 'What the work is for, and what every agent that works on it must know: what exists already, what is fixed, what to read or look at, which files are its own and which belong to others. The agent of each goal is given it whole.' },

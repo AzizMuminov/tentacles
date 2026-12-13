@@ -1617,9 +1617,9 @@ export function apply(ctx: Context, config: Config): void {
     }
     const description = (list: string): string => 'Hire an agent in one of the roles below. The agent starts at once and works on its own: this call returns its name without waiting for it. '
       + 'When it finishes, its report reaches you as a message, and you can write to it at any time with send_message. '
-      + 'The task you give is everything the agent knows; it sees nothing of your conversation. Hire independent agents together in one message.\n'
+      + 'The task you give is everything the agent knows; it sees nothing of your conversation. Hire independent agents together in one message.\n\n'
       + list
-      + (counted?.max === undefined ? '' : `You may make ${counted.max} tool calls of your own each time you receive work; hiring, messages and handing in are not counted. Past that your calls are refused, so give out what you cannot finish within them.\n`)
+      + (counted?.max === undefined ? '' : `You may make ${counted.max} tool calls of your own each time you receive work; hiring, messages and handing in are not counted. Past that your calls are refused, so give out what you cannot finish within them.\n\n`)
       + `Roles:\n${resolved.roles.map(role => `- ${role.id}: ${role.description}`).join('\n')}`
     const who = {
       role: {
@@ -1653,7 +1653,7 @@ export function apply(ctx: Context, config: Config): void {
       ? defineTool({
         name: resolved.hireToolName,
         description: description('The work you hire for is a list of goals, reached one at a time and in order. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. '
-          + 'The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.\n'),
+          + 'The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.\n\n'),
         parameters: {
           ...who,
           task: {
