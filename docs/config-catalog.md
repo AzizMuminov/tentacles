@@ -5785,6 +5785,143 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-goal -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-hire -->
+<a id="deepseek-aidsh-tool-hire"></a>
+
+## `@deepseek-ai/dsh-tool-hire`
+
+- `inject`: `tools` · `subagents` · `agents` · `systemPrompt`
+- `source`: [`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+```ts config-catalog
+/** Deployment policy for hiring, review and hand-in. At least one of `roles` and `review` is required. */
+export interface Config {
+  /** Fresh subagent provider used for hired agents and critics (default `spawn`). */
+  subagentProvider?: string
+  /** Model-facing name of the hiring tool (default `hire`). */
+  hireToolName?: string
+  /** Roles the calling agent may hire; the hiring tool is registered when at least one is listed. */
+  roles?: RoleConfig[]
+  /**
+   * Give every hire an ordered list of goals and reach them one at a time, each goal with a fresh agent in the
+   * hired role (default false). The hiring tool then takes `goals` beside `task`. Needs `roles`. The agent for
+   * the next goal starts when a critic finds the goal before it reached, so every hired role must load this
+   * plugin with `review`: a list hired into a role without it stays at its first goal. With `review.judgeTeam`,
+   * a goal whose agent hired agents itself also ends when the judgement of that agent's whole result finds it
+   * reached while no other agent it hired is at work: that agent and the agents under it are then stopped.
+   */
+  goalLists?: boolean
+  /**
+   * Names of agents that are started beside an agent nobody hired when its user gives it its first task. Each is
+   * given that task word for word and composes as that agent does, so it has the same tools and instructions.
+   * Every one of them, that agent included, reads in the runtime context of each request who the others are. Each name is 1 to 32
+   * lower-case letters, digits or hyphens, starting with a letter, and none is the root agent's name.
+   */
+  partners?: string[]
+  /**
+   * Hide the review and hand-in tools that an outer instance registers from the agents of this instance's scope.
+   * For a role whose agents judge and are not judged. Needs a scoped context, and no `review` of its own.
+   */
+  withholdReview?: boolean
+  /** Most hired agents one caller may have at work at once; omit for no limit. */
+  maxDirectReports?: number
+  /**
+   * Most tool calls an agent may make itself after each task or message from whoever gave it its task, and after
+   * each review that returns fixes; further calls are refused until it receives work again. The hiring tool, the
+   * hand-in tool, the review tool and `ownCallsFree` are not counted. Omit for no limit.
+   */
+  maxOwnCalls?: number
+  /** Show an agent its load after every this many counted tool calls of its own; omit for no such notice. */
+  ownCallsNoticeEvery?: number
+  /**
+   * Tool names not counted as an agent's own work besides the hiring, hand-in and review tools, such as tools that
+   * send messages or wait. Needs `maxOwnCalls` or `ownCallsNoticeEvery`.
+   */
+  ownCallsFree?: string[]
+  /** Model-facing name of the hand-in tool (default `hand_in`). */
+  handInToolName?: string
+  /** Model-facing name of the tool that has a result looked at as it stands (default `review`). */
+  reviewToolName?: string
+  /** Review policy; the review tool, and the hand-in tool unless `review.handIn` is false, are registered when it is set. */
+  review?: ReviewConfig
+  /**
+   * Maximum characters of each block handed to a critic: the task, the hirer's later messages, the account,
+   * and earlier verdicts (default 8192).
+   */
+  maxHandoffChars?: number
+  /** Maximum characters of a hand-in result and of a message to a hirer (default 16384). */
+  maxResultChars?: number
+  /** Milliseconds between two requests for a live-agent slot while the tree is at its limit (default 5000). */
+  slotWaitMs?: number
+  /** Longest wait for a live-agent slot before one start fails, in milliseconds (default 120000). */
+  maxSlotWaitMs?: number
+}
+
+/** One role the calling agent may hire. */
+export interface RoleConfig {
+  /** Role id the model passes as `role`; unique within `roles`. */
+  id: string
+  /** What an agent in this role can do, shown to the hiring model. */
+  description: string
+  /** Agent preset of every agent hired in this role. */
+  agentPreset: string
+  /** LLM provider route of agents in this role; set together with `model`, or omit both to inherit the hirer's. */
+  provider?: string
+  /** Model of agents in this role; set together with `provider`. */
+  model?: string
+  /**
+   * Several models for agents in this role, in place of `provider` and `model`. Hires take them in a fixed
+   * repeating order in which each model's share of the hires is its weight over the sum of the weights: weights
+   * 4 and 1 give the first model four hires in every five.
+   */
+  models?: RoleModelConfig[]
+}
+
+/** Review policy for handed-in work. */
+export interface ReviewConfig {
+  /** Agent preset of the critic. */
+  agentPreset: string
+  /** LLM provider route of the critic; set together with `model`, or omit both to inherit the worker's. */
+  provider?: string
+  /** Model of the critic; set together with `provider`. */
+  model?: string
+  /** Reviews one agent may use in total, or per set of rounds when `renewRounds` is on. */
+  maxRounds: number
+  /**
+   * After each accepted hand-in, also judge the hirer's own whole result: a second fresh critic judges whether the
+   * result of the hirer's task reaches its goal as it stands, and the hirer reads that verdict in the hand-in
+   * message (default false). One such judgement runs at a time for one hirer. Hand-ins accepted while it runs wait
+   * for it to end and are then judged together by one critic, whose verdict each of their messages carries.
+   * When the verdict is "reached", the hirer holds a goal of a list (`goalLists`) and no other agent it hired is
+   * still at work, that goal ends there: the agent that hired the hirer is told, and the hirer and the agents
+   * under it are stopped. While another agent it hired is at work, the hirer reads the verdict and the goal stays
+   * open.
+   */
+  judgeTeam?: boolean
+  /**
+   * Register the hand-in tool (default true). Set false where the plugin serves agents that nobody hired: they
+   * have nobody to hand in to and are given the review tool alone.
+   */
+  handIn?: boolean
+  /**
+   * Give an agent a new set of review rounds when its hirer has written to it since its last hand-in was closed
+   * (default false).
+   */
+  renewRounds?: boolean
+}
+
+/** One model that agents in a role run on, with its share of that role's hires. */
+export interface RoleModelConfig {
+  /** LLM provider route. */
+  provider: string
+  /** Model on that route. */
+  model: string
+  /** This model's share of the role's hires, relative to the weights of the role's other models. */
+  weight: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-hire -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-jobs -->
 <a id="deepseek-aidsh-tool-jobs"></a>
 
@@ -6467,6 +6604,31 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-openrouter -->
+<a id="deepseek-aidsh-web-search-openrouter"></a>
+
+## `@deepseek-ai/dsh-web-search-openrouter`
+
+- `inject`: `web`
+- `source`: [`packages/experimental/web-search-openrouter/src/index.ts`](../packages/experimental/web-search-openrouter/src/index.ts)
+
+```ts config-catalog
+/** Plugin config: the credential, the model that carries the search request, and the request bounds. */
+export interface Config {
+  /** Name of the environment variable that holds the OpenRouter API key. */
+  apiKeyEnv: string
+  /** OpenRouter model id that carries each search request. Its reply is discarded, so a small model serves. */
+  model: string
+  /** OpenRouter API base. */
+  baseURL?: string
+  /** Pages requested per search, from 1 through 10; a smaller request bound wins. */
+  maxResults?: number
+  /** Output tokens the carrying model may write per search. */
+  maxOutputTokens?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-openrouter -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>
