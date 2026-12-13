@@ -2,7 +2,7 @@
   <img src="docs/assets/tentacles/octopus.png" alt="Purple pixel-art octopus with a tentacle on each of eight laptop keyboards" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">A work-in-progress fork of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> that turns it into an LLM orchestrator built on subagents nested up to 10 levels deep.<br>The rest of this page is the upstream README.</p>
+<p align="center">An LLM orchestrator built on subagents nested up to 10 levels deep. Work in progress.<br>Tentacles is built on top of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>, the open-source agent harness developed by DeepSeek AI. The rest of this page is the DeepSeek Harness README.</p>
 
 # DeepSeek Harness
 
@@ -65,6 +65,8 @@ Start with the [development guide](docs/development.md) and [architecture docume
 For agents, follow [AGENTS.md](AGENTS.md).
 
 ## Citation
+
+Tentacles is built on top of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Cite the harness it builds on:
 
 ```bibtex
 @misc{deepseek-harness2026,

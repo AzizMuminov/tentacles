@@ -2,7 +2,7 @@
   <img src="docs/assets/tentacles/octopus.png" alt="紫色像素风章鱼，八条触手各搭在一台笔记本电脑的键盘上" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center"><a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 的一个开发中的 fork，目标是把它变成基于 subagent、嵌套最多 10 层的 LLM 编排器。<br>本页其余内容是上游项目的 README。</p>
+<p align="center">基于 subagent、嵌套最多 10 层的 LLM 编排器，仍在开发中。<br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。本页其余内容是 DeepSeek Harness 的 README。</p>
 
 # DeepSeek Harness
 
@@ -84,6 +84,8 @@ pnpm dsh web
 面向 agent：请遵循 [AGENTS.md](AGENTS.md)。
 
 ## 引用
+
+Tentacles 构建于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 之上。请引用它所基于的 harness：
 
 ```bibtex
 @misc{deepseek-harness2026,
