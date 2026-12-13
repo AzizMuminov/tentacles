@@ -93,6 +93,7 @@ import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import WorkflowEngine from '@deepseek-ai/dsh-workflow'
 import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
+import * as ToolHire from '@deepseek-ai/dsh-tool-hire'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
@@ -580,6 +581,30 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-hire',
+    dir: 'tool-hire',
+    source: 'packages/experimental/tool-hire/src/index.ts',
+    requires: ['ctx.tools', 'ctx.subagents', 'ctx.agents', 'ctx.systemPrompt', 'a calling Agent (the hirer of every started agent)'],
+    writes: ['tool/call', 'tool/result', 'child session events and user/message deliveries to hirers during execution'],
+    async mount(ctx) {
+      await ctx.plugin(AgentRegistry)
+      await ctx.plugin(SubagentRuntime)
+      registerCatalogSubagentProvider(ctx, 'mock')
+      await ctx.plugin(ToolHire, {
+        subagentProvider: 'mock',
+        roles: [
+          { id: 'team', description: 'A team for one part of the work, with a manager of its own.', agentPreset: 'team' },
+          { id: 'agent', description: 'One agent, for one piece of work that it does itself.', agentPreset: 'agent' },
+        ],
+        review: { agentPreset: 'critic', maxRounds: 3 },
+      })
+    },
+    note:
+      'The role list, the `role` enum, the three tool names, and the review round count come from deployment config; this boot uses two example roles and three rounds. '
+      + '`goalLists` adds a required `goals` array and a paragraph to the `hire` description; `maxOwnCalls` adds one more paragraph. '
+      + '`hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-skill',

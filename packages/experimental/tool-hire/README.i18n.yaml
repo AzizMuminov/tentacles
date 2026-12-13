@@ -1,0 +1,160 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-hire/README.md
+/:
+  en: 30681eb96eaed600
+  zh: 2d8e323b8fb377b2
+/deepseek-ai-dsh-tool-hire:
+  en: dd100005269ad63e
+  zh: 04ec1dee6b48cb5c
+/deepseek-ai-dsh-tool-hire/summary:
+  en: c37b3baeb320f63c
+  zh: 2fabefe7826d0dad
+/deepseek-ai-dsh-tool-hire/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-tool-hire/use-this-package:
+  en: f0c7849f314da844
+  zh: 410eba099bcc0074
+/deepseek-ai-dsh-tool-hire/use-this-package/when-to-choose-it:
+  en: 7ca3a261a47bdf4f
+  zh: 2c07381afc4f8b73
+/deepseek-ai-dsh-tool-hire/use-this-package/hiring:
+  en: 7a030eff7af0d1d3
+  zh: 088d426754881db6
+/deepseek-ai-dsh-tool-hire/use-this-package/hand-in-and-review-rounds:
+  en: 4fd64f55d3d45d53
+  zh: da5dfe698b29bee7
+/deepseek-ai-dsh-tool-hire/use-this-package/goal-lists:
+  en: 6dc14caf5f78954a
+  zh: 3a451910059338f7
+/deepseek-ai-dsh-tool-hire/use-this-package/agents-beside-the-root:
+  en: 49711d4556fe9f2e
+  zh: 139e633576d433c4
+/deepseek-ai-dsh-tool-hire/use-this-package/counting-an-agent-s-own-tool-calls:
+  en: 0753c35480cc64bc
+  zh: ee48d6c87f3d357f
+/deepseek-ai-dsh-tool-hire/use-this-package/minimal-configuration:
+  en: 1303b476f0e71709
+  zh: 190f6df94195f59e
+/deepseek-ai-dsh-tool-hire/use-this-package/failures:
+  en: 6354ec2d691d280b
+  zh: 74df69041db0a006
+/deepseek-ai-dsh-tool-hire/understand-the-implementation:
+  en: 25c9ab40ccf72b16
+  zh: 464d144cf9879590
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/design-concept:
+  en: 25fc31a74e1bb6f4
+  zh: af8f05b5d14c2faf
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/instances-and-events:
+  en: 7dbb7c12e84d4cac
+  zh: dcec2e161bb682bf
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/review-flow:
+  en: 4685de789e30dd51
+  zh: ddb4361d593f25fd
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/whole-result-judgement-and-the-end-of-a-goal:
+  en: 14c184e29cf2f5f1
+  zh: a4437b8628fdba7f
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/state:
+  en: 5aff38e2f556055d
+  zh: 63d2e2f465196282
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/render-intent:
+  en: ba141b6b2d8ce0dc
+  zh: 92af190ba3870e99
+/deepseek-ai-dsh-tool-hire/understand-the-implementation/source-map:
+  en: 6092722f37c1e766
+  zh: 859788df909c10d4
+/deepseek-ai-dsh-tool-hire/further-exploration:
+  en: 2410a43e06d169fd
+  zh: 383bc4f3b18cc28d
+/deepseek-ai-dsh-tool-hire/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-hire/model-experience/tool-schemas:
+  en: 3039bc5e7a796b21
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-tool-hire/model-experience/tool-schemas/what-the-model-sees:
+  en: e933b8b19fd9f1d4
+  zh: 60afafdedea11381
+/deepseek-ai-dsh-tool-hire/model-experience/tool-schemas/token-effect:
+  en: edcde750967fa987
+  zh: 83dba584bbb7d83b
+/deepseek-ai-dsh-tool-hire/model-experience/tool-schemas/kv-cache-effect:
+  en: 8332e3c584ed4a8d
+  zh: 752a34cbcdfbeaa4
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task:
+  en: a25f68e4c0b064af
+  zh: 0a53d1be06dec0c3
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task/what-the-model-sees:
+  en: e53c0b33ea3f7a19
+  zh: 0aa828e3466bce25
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task/what-the-model-sees/first-agent:
+  en: 97cec06a0fbeaac6
+  zh: 56ba7309ae13d3e0
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task/what-the-model-sees/agent-started-beside-it:
+  en: 53cc9334cb295f35
+  zh: 5f55fee9d44d607c
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task/token-effect:
+  en: 038d4a77f05902e8
+  zh: d7626d0f8016c10e
+/deepseek-ai-dsh-tool-hire/model-experience/runtime-context-for-agents-that-hold-the-same-task/kv-cache-effect:
+  en: e3f9b3106fb9954b
+  zh: 00e9d9296b7df0ea
+/deepseek-ai-dsh-tool-hire/model-experience/tool-results:
+  en: beaabb79f229692a
+  zh: 8573891441963be4
+/deepseek-ai-dsh-tool-hire/model-experience/tool-results/what-the-model-sees:
+  en: 1cc0853ce0af65c4
+  zh: cc730f165880b25d
+/deepseek-ai-dsh-tool-hire/model-experience/tool-results/token-effect:
+  en: ea45731651604834
+  zh: c4e4d9e86b48e838
+/deepseek-ai-dsh-tool-hire/model-experience/tool-results/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-hire/model-experience/messages-to-a-hirer:
+  en: 52649a6cb2c957e2
+  zh: d86513be382df3fc
+/deepseek-ai-dsh-tool-hire/model-experience/messages-to-a-hirer/what-the-model-sees:
+  en: df4098b6787792c3
+  zh: 5c48f70351d34bfd
+/deepseek-ai-dsh-tool-hire/model-experience/messages-to-a-hirer/token-effect:
+  en: 0fd3c8b7d4016bf4
+  zh: 76829761a512575d
+/deepseek-ai-dsh-tool-hire/model-experience/messages-to-a-hirer/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-hire/model-experience/load-notice:
+  en: 2158b26e526e07e6
+  zh: 1f486d586b6eb94e
+/deepseek-ai-dsh-tool-hire/model-experience/load-notice/what-the-model-sees:
+  en: a02be5fb6bb194d1
+  zh: 4778fc954f40e481
+/deepseek-ai-dsh-tool-hire/model-experience/load-notice/what-the-model-sees/load-notice-after-ten-counted-calls:
+  en: a3369b3e78ffc67c
+  zh: 25d747805450e766
+/deepseek-ai-dsh-tool-hire/model-experience/load-notice/token-effect:
+  en: f5bd09ce21e54e3b
+  zh: 21289e89f8faa690
+/deepseek-ai-dsh-tool-hire/model-experience/load-notice/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-hire/model-experience/hired-agents-and-critics:
+  en: 3a9f6f14342e04ab
+  zh: c9d6d65d7df4c36f
+/deepseek-ai-dsh-tool-hire/model-experience/hired-agents-and-critics/what-the-model-sees:
+  en: 2cdabe37bf1da059
+  zh: 60dbadf5c84330bb
+/deepseek-ai-dsh-tool-hire/model-experience/hired-agents-and-critics/token-effect:
+  en: a219c787d2a47127
+  zh: 7227a5613c7696c2
+/deepseek-ai-dsh-tool-hire/model-experience/hired-agents-and-critics/kv-cache-effect:
+  en: d24032bb02a0419f
+  zh: 6edec6599e8ed8e3
+/deepseek-ai-dsh-tool-hire/known-limitations-and-deferred-work:
+  en: 631d836328b4faf7
+  zh: 7770781019aa50d7
+/deepseek-ai-dsh-tool-hire/known-limitations-and-deferred-work/dev-note:
+  en: 4a3d7d238b5f1f50
+  zh: 292e267b4e7fbae0

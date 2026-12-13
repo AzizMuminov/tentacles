@@ -185,7 +185,8 @@ async function createPolicyDispatcher(policy: ProxyPolicy, options: DispatcherOp
  *
  * Installing replaces undici's global dispatcher, which is what Node's built-in `fetch` resolves, so
  * every caller that issues a plain `fetch()` is covered without knowing this package exists. A policy
- * that proxies nothing installs a direct dispatcher and leaves the environment untouched.
+ * that proxies nothing leaves the environment untouched, and installs a direct dispatcher only to
+ * displace an installed proxy or to carry `options.allowH2`.
  *
  * A worker thread has its own `globalThis` and so its own dispatcher; installing here does not
  * reach it. No worker installs one today: both this repository ships — the workflow engine and the
@@ -202,8 +203,9 @@ async function installGlobalProxy(policy: ProxyPolicy, options: DispatcherOption
     // A direct policy mounted over an installed one must actually stop proxying. Recording the policy
     // alone would leave the previous agent as the global dispatcher, so a plain `fetch()` would keep
     // tunnelling while `proxyForUrl()` reported a direct connection — and `mode: 'off'` would be a
-    // silent no-op. With nothing installed there is nothing to displace.
-    if (previousPolicy === undefined) {
+    // silent no-op. With nothing installed there is nothing to displace, unless the caller made a
+    // transport choice: only an installed dispatcher can carry it to a plain `fetch()`.
+    if (previousPolicy === undefined && options.allowH2 === undefined) {
       active = policy
       return () => {
         active = previousPolicy

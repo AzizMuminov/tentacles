@@ -44,6 +44,7 @@
 | `@deepseek-ai/dsh-tool-schedule` | `schedule_create`、`schedule_edit`、`schedule_list`、`schedule_view` | `ctx.tools`、`ctx.schedule`、`ctx.systemPrompt` | `tool/call`、Schedule storage domain 创建、更新或删除、`tool/result` | - | preset 或 Agent scope 挂载本包，并决定哪些 Agent 获得工具。管理工具按 id 跨会话读写 Host 的任务。任务保存 RFC 5545 重复规则，执行位置可选已有会话、首次创建后复用的会话或每次运行新建的会话。委派子 Agent 不能调用这些工具。 |
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.workingDirectory`、`ctx.tools`、`ctx.lsp`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@deepseek-ai/dsh-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。 |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`、`ctx.workflowEngine`、`ctx.subagents`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents every fresh round)` | `tool/call`、`tool/result`、`workflow and child session events during execution` | - | 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。 |
+| `@deepseek-ai/dsh-tool-hire` | `hand_in`、`hire`、`review` | `ctx.tools`、`ctx.subagents`、`ctx.agents`、`ctx.systemPrompt`、`a calling Agent (the hirer of every started agent)` | `tool/call`、`tool/result`、`child session events and user/message deliveries to hirers during execution` | - | 角色列表、`role` 枚举、三个工具名称和评审轮数量来自部署配置；本次启动使用两个示例角色和三个评审轮。`goalLists` 为 `hire` 描述增加一个必填的 `goals` 数组和一个段落；`maxOwnCalls` 再增加一个段落。`hand_in` 和 `review` 只在配置了 `review` 时存在，`review.handIn: false` 会去掉 `hand_in`。 |
 | `@deepseek-ai/dsh-tool-skill` | `skill` | `ctx.workingDirectory`、`ctx.tools`、`ctx.agents`、`ctx.skills` | `tool/call`、`tool/result`、`user/message replacement catalogs via agent.inject()` | - | - |
 | `@deepseek-ai/dsh-tool-session-list` | `list_session`、`list_workspace` | `ctx.tools`、`ctx.sessions`、`ctx.sessionQuery`、`ctx.workspaceRegistry`、`ctx.sessionProjections` | `tool/call`、`tool/result` | - | 选择启用后，可读取已挂载运行时中全部 Workspace 和 Session 的列表元数据。冷会话的标题和活动时间使用可选的投影缓存；值缺失时，标题为 null，最近活动时间取创建时间。不会激活 Agent。 |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`、`session_event_search`、`session_event_trace`、`session_search`、`session_trace` | `ctx.tools`、`ctx.systemPrompt`、`ctx.sessionQuery`、`ctx.agents`、`a calling Agent for workspace authority` | `tool/call`、`tool/result` | - | 这 5 个只读工具会隐藏提供方游标，并根据不可变的调用 agent 会话为每个结果授权。该包需要选择启用；需要强制截止时间或限制行内输出的组合还会挂载通用超时或 spill 策略。 |
@@ -2112,6 +2113,116 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 来源：[`packages/experimental/tool-ralph/src/index.ts`](../packages/experimental/tool-ralph/src/index.ts)
 
 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。
+
+<a id="deepseek-aidsh-tool-hire"></a>
+
+## `@deepseek-ai/dsh-tool-hire`
+
+### `hand_in`
+
+提交你的工作以供评审。critic 根据你的任务写下成果必须具备哪些要点，你的目标才算达成，然后查看你的成果并评判每个要点。只要有要点未达成，你就会拿回 critic 的修正项：完成它们后再次提交。工作在这些评审轮中变得更好，因此提交被退回是正常过程，不是失败。你总共有 3 个评审轮。critic 会逐字拿到你的任务以及雇用你的 agent 之后发来的每条消息，因此你不必重复它们。目标达成时，或在你的最后一轮之后，雇用你的 agent 会收到你的提交和 critic 的裁决，因此你不必另行向它报告。critic 完成后调用返回，这可能需要几分钟。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "What you did and what is still open, in a few sentences."
+    },
+    "files": {
+      "type": "array",
+      "description": "Paths of the files you created or changed.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Where the critic can see the result: addresses to open and paths of screenshots you took.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "files",
+    "evidence"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+### `hire`
+
+以下列角色之一雇用一个 agent。该 agent 立即启动并独立工作：本次调用返回它的名称，不等待它完成。它完成后，它的报告作为消息到达你这里，你可以随时用 send_message 给它写消息。你给出的任务就是该 agent 知道的全部；它看不到你的对话。把相互独立的 agent 放在同一条消息中一起雇用。
+
+角色：
+- team：负责一部分工作的团队，有自己的管理者。
+- agent：一个 agent，负责一项由它自己完成的工作。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "The role to hire, from the list above.",
+      "enum": [
+        "team",
+        "agent"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Short name other agents write to this agent by: 1 to 32 lower-case letters, digits or hyphens, starting with a letter, unique among the agents you hired."
+    },
+    "task": {
+      "type": "string",
+      "description": "The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, which files are its own and which belong to others. How to reach the goal is the agent's to decide."
+    }
+  },
+  "required": [
+    "role",
+    "task"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+### `review`
+
+让 critic 查看你当前的成果，在工作的任何时候都可以，需要多少次就多少次。critic 根据你的任务写下成果必须具备哪些要点，你的目标才算达成，然后查看成果本身，并告诉你它在每个要点上发现了什么、需要改什么。如果你雇用了 agent，它评判你负责的整体成果，包括它们的成果。不会结束任何事项，也不会告知其他任何人：你带着它的发现继续工作。在其上构建的东西还很少时发现的缺陷最容易修复，在某个部分之上构建的 agent 依赖该部分可靠。critic 会逐字拿到你的任务，因此你不必重复它。critic 完成后调用返回，这可能需要几分钟。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "What exists so far and what is still open, in a few sentences."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Where the critic can see the result: addresses to open, paths of files, and paths of screenshots you took.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "evidence"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+角色列表、`role` 枚举、三个工具名称和评审轮数量来自部署配置；本次启动使用两个示例角色和三个评审轮。`goalLists` 为 `hire` 描述增加一个必填的 `goals` 数组和一个段落；`maxOwnCalls` 再增加一个段落。`hand_in` 和 `review` 只在配置了 `review` 时存在，`review.handIn: false` 会去掉 `hand_in`。
 
 <a id="deepseek-aidsh-tool-skill"></a>
 
