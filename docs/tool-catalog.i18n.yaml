@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: d7b7af09ac0e6687
-  zh: 3017dfa744b120f4
+  en: 0556bfb86219d475
+  zh: a36cfb26ac7f7e31
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -264,8 +264,20 @@
   en: 45bd083870e2c92d
   zh: 45bd083870e2c92d
 /tool-schema-catalog/deepseek-ai-dsh-tool-ralph/ralph:
-  en: e97552156225cf10
-  zh: 9ea32b8485e950ec
+  en: 7e754960c61887ea
+  zh: 403dd89ffd579dfa
+/tool-schema-catalog/deepseek-ai-dsh-tool-hire:
+  en: 6fbc3aed34d36420
+  zh: 6fbc3aed34d36420
+/tool-schema-catalog/deepseek-ai-dsh-tool-hire/hand-in:
+  en: 4f9e15a07ee63ba9
+  zh: f5396e0d2dff62d3
+/tool-schema-catalog/deepseek-ai-dsh-tool-hire/hire:
+  en: 2634b02f722fb568
+  zh: fd488d6feee68512
+/tool-schema-catalog/deepseek-ai-dsh-tool-hire/review:
+  en: 3c58091387c20f7b
+  zh: 3c7073766c706241
 /tool-schema-catalog/deepseek-ai-dsh-tool-skill:
   en: 927a5ac0974b7642
   zh: 927a5ac0974b7642

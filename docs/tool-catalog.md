@@ -41,6 +41,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-schedule` | `schedule_create`, `schedule_edit`, `schedule_list`, `schedule_view` | `ctx.tools`, `ctx.schedule`, `ctx.systemPrompt` | `tool/call`, `Schedule storage domain create, update, or delete`, `tool/result` | - | A preset or Agent scope mounts this package and decides which agents receive its tools. Management reads and writes Host tasks by id across Sessions. Tasks store an RFC 5545 recurrence and an existing, first-created-and-reused, or per-run-new Session target. Delegated subagents cannot call these tools. |
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.workingDirectory`, `ctx.tools`, `ctx.lsp`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@deepseek-ai/dsh-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema. |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`, `ctx.workflowEngine`, `ctx.subagents`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents every fresh round)` | `tool/call`, `tool/result`, `workflow and child session events during execution` | - | A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap. |
+| `@deepseek-ai/dsh-tool-hire` | `hand_in`, `hire`, `review` | `ctx.tools`, `ctx.subagents`, `ctx.agents`, `ctx.systemPrompt`, `a calling Agent (the hirer of every started agent)` | `tool/call`, `tool/result`, `child session events and user/message deliveries to hirers during execution` | - | The role list, the `role` enum, the three tool names, and the review round count come from deployment config; this boot uses two example roles and three rounds. `goalLists` adds a required `goals` array and a paragraph to the `hire` description; `maxOwnCalls` adds one more paragraph. `hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out. |
 | `@deepseek-ai/dsh-tool-skill` | `skill` | `ctx.workingDirectory`, `ctx.tools`, `ctx.agents`, `ctx.skills` | `tool/call`, `tool/result`, `user/message replacement catalogs via agent.inject()` | - | - |
 | `@deepseek-ai/dsh-tool-session-list` | `list_session`, `list_workspace` | `ctx.tools`, `ctx.sessions`, `ctx.sessionQuery`, `ctx.workspaceRegistry`, `ctx.sessionProjections` | `tool/call`, `tool/result` | - | Opt-in access to all Workspace and Session list metadata in the mounted runtime. Cold titles and activity use the optional projection cache; absent values become null titles and creation-time recency. No Agent is activated. |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`, `session_event_search`, `session_event_trace`, `session_search`, `session_trace` | `ctx.tools`, `ctx.systemPrompt`, `ctx.sessionQuery`, `ctx.agents`, `a calling Agent for workspace authority` | `tool/call`, `tool/result` | - | The five read-only tools hide provider cursors and authorize every result from the immutable calling agent session. The package is opt-in; compositions that need enforced deadlines or bounded inline output also mount the generic timeout or spill policies. |
@@ -2151,6 +2152,116 @@ Run a foreground fresh-agent Ralph loop toward one immutable objective. Use only
 Source: [`packages/experimental/tool-ralph/src/index.ts`](../packages/experimental/tool-ralph/src/index.ts)
 
 A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap.
+
+<a id="deepseek-aidsh-tool-hire"></a>
+
+## `@deepseek-ai/dsh-tool-hire`
+
+### `hand_in`
+
+Hand in your work for review. A critic writes down, from your task, the points a result must have for your goal to be reached, then looks at your result and judges each point. While a point is not reached you get the critic's fixes back: make them and hand in again. Work gets better in these rounds, so a hand-in that comes back is the normal course and not a failure. You have 3 review rounds in all. The critic is given your task and every later message from the agent that hired you, word for word, so you do not repeat them. When the goal is reached, or after your last round, the agent that hired you receives your hand-in together with the critic's verdict, so you do not report to it separately. The call returns when the critic has finished, which can take a few minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "What you did and what is still open, in a few sentences."
+    },
+    "files": {
+      "type": "array",
+      "description": "Paths of the files you created or changed.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Where the critic can see the result: addresses to open and paths of screenshots you took.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "files",
+    "evidence"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+### `hire`
+
+Hire an agent in one of the roles below. The agent starts at once and works on its own: this call returns its name without waiting for it. When it finishes, its report reaches you as a message, and you can write to it at any time with send_message. The task you give is everything the agent knows; it sees nothing of your conversation. Hire independent agents together in one message.
+
+Roles:
+- team: A team for one part of the work, with a manager of its own.
+- agent: One agent, for one piece of work that it does itself.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "The role to hire, from the list above.",
+      "enum": [
+        "team",
+        "agent"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Short name other agents write to this agent by: 1 to 32 lower-case letters, digits or hyphens, starting with a letter, unique among the agents you hired."
+    },
+    "task": {
+      "type": "string",
+      "description": "The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, which files are its own and which belong to others. How to reach the goal is the agent's to decide."
+    }
+  },
+  "required": [
+    "role",
+    "task"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+### `review`
+
+Have a critic look at your result as it stands, at any point of your work and as often as you need. The critic writes down, from your task, the points a result must have for your goal to be reached, looks at the result itself, and tells you what it found on each point and what to change. When you hired agents, it judges the whole result you answer for, theirs included. Nothing is closed and nobody else is told: you go on working with what it found. A fault found while little is built on it is the easiest to mend, and agents that build on a part depend on it being sound. The critic is given your task word for word, so you do not repeat it. The call returns when the critic has finished, which can take a few minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "What exists so far and what is still open, in a few sentences."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Where the critic can see the result: addresses to open, paths of files, and paths of screenshots you took.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "evidence"
+  ]
+}
+```
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
+
+The role list, the `role` enum, the three tool names, and the review round count come from deployment config; this boot uses two example roles and three rounds. `goalLists` adds a required `goals` array and a paragraph to the `hire` description; `maxOwnCalls` adds one more paragraph. `hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out.
 
 <a id="deepseek-aidsh-tool-skill"></a>
 
