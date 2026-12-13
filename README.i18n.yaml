@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /:
-  en: 6574a7baae8a70ac
-  zh: 2ea80a0143a5cf29
+  en: 7fd8aa111119a572
+  zh: 692d0ae87fb875ca
 /deepseek-harness:
   en: f68c4f080ce55ff2
   zh: 88a76d7f7f0b260e
@@ -30,8 +30,8 @@
   en: 803ca2b11b497bed
   zh: 8b4071eb0e7783ef
 /deepseek-harness/citation:
-  en: 6704e9e5a8d49a91
-  zh: 85c9cdd8d56f8e9d
+  en: e476a15d2e47e0c5
+  zh: 6fe67da6f37fbd0a
 /deepseek-harness/license:
   en: 926995344fc1c72b
   zh: c92fab5abf85932f
