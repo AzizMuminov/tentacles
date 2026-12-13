@@ -2,7 +2,30 @@
   <img src="docs/assets/tentacles/octopus.png" alt="紫色像素风章鱼，八条触手各搭在一台笔记本电脑的键盘上" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">基于 subagent、嵌套最多 10 层的 LLM 编排器，仍在开发中。<br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。本页其余内容是 DeepSeek Harness 的 README。</p>
+<p align="center">基于 subagent、嵌套最多 10 层的 LLM 编排器，仍在开发中。<br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。</p>
+
+## Tentacles 是什么
+
+Tentacles 把一项大型工作交给一棵由语言模型 agent 组成的树，而不是交给单个 agent。接到工作的 agent 进行雇用：为工作的一整块雇用一个团队，或为其中一件事雇用一个 agent。团队有自己的负责人，负责人以同样的方式雇用，因此这棵树可以按工作的需要向下生长，直到深度上限；迄今的运行把这个上限设为 10。名称取自章鱼：章鱼有一个中枢大脑，每条腕中各有一个较小的神经中枢。
+
+这棵树按三条规则工作：
+
+- **agent 雇用 agent。** 受雇 agent 以全新的对话启动，第一条消息就是它的任务，雇用方对话中的内容不会传给它。雇用方继续工作，之后以消息的形式读到该 agent 的报告。每个角色可以绑定自己的模型，因此可以由一个模型负责管理，其他模型负责构建。
+- **工作由没有做这项工作的 agent 评判。** 受雇 agent 把工作提交给一个全新的 critic（评审者）。critic 逐字读取雇用方写下的任务，并评判成果本身，而不是该 agent 对成果的陈述。它认为有问题的内容返回给做这项工作的 agent，如此进行规定的轮数，之后雇用方收到成果和裁决。
+- **由模型决定，而不是脚本。** 没有脚本规定雇用谁、何时雇用、为什么雇用。每条规则只涉及一个雇用方和它雇用的 agent，因此同样的规则适用于任意规模的树。
+
+### 本仓库在 DeepSeek Harness 之上增加的内容
+
+- [`tool-hire`](packages/experimental/tool-hire/README.zh.md) 提供 `hire`、`hand_in` 和 `review` 工具。雇用方还可以给出目标列表，各目标按顺序达成，每个目标由一个全新的 agent 负责。
+- [subagent 运行时](packages/subagent/subagent/README.zh.md)在某个 agent 启动的 agent 仍要向它报告时保持该 agent 驻留，因此树中间的负责人能收到它们的报告（[决策依据](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.zh.md)）。
+- [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.zh.md) 通过 OpenRouter 搜索 web，供通过 OpenRouter 访问模型的部署使用。
+- 启动设置 [`DSH_HTTP2=off`](apps/cli/reference/README.zh.md) 让每个并发请求各用一条连接，用于几十个 agent 同时调用同一个提供方的运行。
+
+### 现状
+
+Tentacles 尚未完成。雇用工具和 web 搜索是实验性包，没有任何随附的 profile 挂载它们：一次运行要在 `cordis.yml` overlay 中手工组合，其中列出角色、各角色的 agent preset 和模型，以及各项上限。harness 的默认值是深度 1、每棵树 8 个在线 agent；迄今的运行设置 `maxDepth: 10` 和 `maxActiveSubagents: 64`。仓库中还没有用一条命令启动这种运行的 profile。迄今 Tentacles 只在一类工作上运行过：根据一段简短的书面任务构建浏览器游戏，同时在工作的 agent 约为 45 个。
+
+本页其余内容是 DeepSeek Harness 的 README。
 
 # DeepSeek Harness
 

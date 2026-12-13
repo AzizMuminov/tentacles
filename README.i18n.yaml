@@ -3,8 +3,17 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /:
-  en: 7fd8aa111119a572
-  zh: 692d0ae87fb875ca
+  en: 401f4daa93e202d3
+  zh: 7cba4fdcad2d6a32
+/what-tentacles-is:
+  en: 3d1f50ff9c3d6937
+  zh: 96726e36bbc0bde6
+/what-tentacles-is/what-this-repository-adds-to-deepseek-harness:
+  en: 5a02893db120b46f
+  zh: b3f4eac2d08c0c87
+/what-tentacles-is/state:
+  en: 9203f43291b1bd2a
+  zh: ff1b9d35471a64a1
 /deepseek-harness:
   en: f68c4f080ce55ff2
   zh: 88a76d7f7f0b260e
