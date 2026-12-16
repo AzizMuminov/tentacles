@@ -2,7 +2,30 @@
   <img src="docs/assets/tentacles/octopus.png" alt="Purple pixel-art octopus with a tentacle on each of eight laptop keyboards" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">A work-in-progress fork of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> that turns it into an LLM orchestrator built on subagents nested up to 10 levels deep.<br>The rest of this page is the upstream README.</p>
+<p align="center">An LLM orchestrator built on subagents nested up to 10 levels deep. Work in progress.<br>Tentacles is built on top of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>, the open-source agent harness developed by DeepSeek AI.</p>
+
+## What Tentacles is
+
+Tentacles gives one large job to a tree of language-model agents instead of to a single agent. The agent that receives the job hires: a team for a whole part of the job, or one agent for one piece of it. A team has a manager of its own, and that manager hires in the same way, so the tree grows as deep as the job needs, up to a depth limit that the runs so far set to 10. The name comes from the octopus, which has a central brain and a smaller nerve centre in each arm.
+
+The tree works by three rules:
+
+- **Agents hire agents.** A hired agent starts with a fresh conversation whose first message is its task, and nothing of its hirer's conversation reaches it. The hirer goes on working and later reads the agent's report as a message. Each role can be tied to a model of its own, so one model can manage while others build.
+- **Work is judged by an agent that did not do it.** A hired agent hands its work in to a fresh critic. The critic reads the task word for word as the hirer wrote it and judges the result, not the agent's account of it. What it finds wrong returns to the agent that did the work, for a set number of rounds, and the hirer then receives the result together with the verdict.
+- **Models decide, not a script.** No script lays out who is hired, when, or for what. Every rule concerns one hirer and the agents it hired, so the same rules apply to a tree of any size.
+
+### What this repository adds to DeepSeek Harness
+
+- [`tool-hire`](packages/experimental/tool-hire/README.md) holds the `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent.
+- The [subagent runtime](packages/subagent/subagent/README.md) keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)).
+- [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) searches the web through OpenRouter, for deployments that reach their models there.
+- The launch setting [`DSH_HTTP2=off`](apps/cli/reference/README.md) gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once.
+
+### State
+
+Tentacles is unfinished. The hire tool and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on one kind of job, building a browser game from a short written task, with about 45 agents at work at once.
+
+The rest of this page is the DeepSeek Harness README.
 
 # DeepSeek Harness
 
@@ -65,6 +88,8 @@ Start with the [development guide](docs/development.md) and [architecture docume
 For agents, follow [AGENTS.md](AGENTS.md).
 
 ## Citation
+
+Tentacles is built on top of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Cite the harness it builds on:
 
 ```bibtex
 @misc{deepseek-harness2026,
