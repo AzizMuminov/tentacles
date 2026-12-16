@@ -216,7 +216,7 @@ async function setup(steps: readonly Step[] = [], options: {
   const ctx = new Context()
   contexts.add(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   provideWorkingDirectoryFixture(ctx)
   await ctx.plugin(SubagentRuntime)
   const provider = new ScriptedProvider(steps, options.provider === false ? {} : options.provider)
