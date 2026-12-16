@@ -50,7 +50,7 @@ kind: "package-reference"
 
 ### Activation 容量
 
-在 Host 插件上设置 `maxActiveSubagents`，限制每棵 subagent 树中在线和正在创建的子级数量。默认值为 `8`，接受正安全整数。顶层父级建立由本地和外部后代共享的池，根父级不占名额。新建和冷恢复在让出执行前预留名额，资源释放完成后才归还。为选模型进行的维护恢复不预留名额。有待处理收件箱内容、正在等待回报子级的成员以及正在停止的 activation 仍计入容量；向驻留子级发送消息复用其名额。委派深度是独立策略。
+在 Host 插件上设置 `maxActiveSubagents`，限制每棵 subagent 树中在线和正在创建的子级数量。默认值为 `8`，接受正安全整数。顶层父级建立由本地和外部后代共享的池，根父级不占名额。新建和冷恢复在让出执行前预留名额，资源释放完成后才归还。维护恢复不预留名额。有待处理收件箱内容、正在等待回报子级的成员以及正在停止的 activation 仍计入容量；向驻留子级发送消息复用其名额。委派深度是独立策略。
 
 调用方通过 `ctx.subagents.maxActiveSubagents` 读取当前上限；每次新建或冷恢复 Activation 前，准入也读取同一个值。调高后已有树可接纳更多子代理；调低后驻留子代理继续运行，使用量降至上限以下前拒绝新接纳。
 
@@ -85,6 +85,8 @@ kind: "package-reference"
 `selectModel(childId, selection, authority, signal)` 校验并为可继续子级记录完整选择。Agent 调用方需要与中断相同的确切在线祖先权限；远程 `selectModelByUser` 操作则要求目标 Session 上的授权，并且与 Session 选模一样，只接受提供方在当前目录中列出的模型。两者都要求树根在线、不改变用户默认值，并让选模与从图片能力检查到收件箱准入的过程串行执行。外部执行不支持后续选择；创建时支持 `agentOptions` 不代表具有此能力。被拒绝的选择保留 `LlmError`；`selectModelByUser` 以 `subagent/model-unavailable` 返回，并保留 LLM 消息；未列出的模型也以同一代码返回。
 
 为冷子级选模型时，在其在线树根下以维护方式恢复子级，通过恢复出的 Agent 记录选择，并在返回前释放它。这次恢复不占容量，不发布 `subagent/start` 或 `subagent/end`，不发送完成通知，并拒绝经由 manager 投递的输入。记录选择期间直接发给该 Agent 的输入不会开始轮次，并随它一起被取消。如果 `agent/created` 监听器在记录选择之前唤醒了恢复出的 Agent，选择以 `CONTINUATION_UNAVAILABLE` 失败，释放会取消已开始的轮次。有待处理输入的子级会以 `CONTINUATION_UNAVAILABLE` 拒绝，这些输入留给下一次执行。完整的新选择也可以补足受支持子级日志中缺失的模型。每次恢复都会在选择之前记录普通的 `session/end-seed` 恢复标记。后续继续执行恢复已保存的选择。Session 持久化屏障完成后才返回成功。取消、失效权限、无效选择或不可用的持久化服务都会使操作失败。`PERSISTENCE_UNCONFIRMED`（远程为 `subagent/model-selection-unconfirmed`）表示选择可能已改变，但无法确认持久化；重试前应重新加载子级状态。
+
+`maintain(childId, authority, signal, change)` 用可继续子级的在线 Agent 运行一次 `change`，使插件能在不运行子级的情况下向其 Session 写入持久状态，例如在子级的工作通过评审后把目标标记为完成。它要求与 `selectModel` 相同的权限。驻留子级在其先前操作之后就地修改。冷子级与冷选模一样以维护方式恢复：不占容量，不发布生命周期事件，不发送完成通知，以 `CONTINUATION_UNAVAILABLE` 拒绝待处理输入和 `agent/created` 唤醒，并在返回前释放，`change` 抛错时也是如此。`agent/created` 监听器会在恢复出的 Agent 上运行，不得给它输入。Session 持久化屏障完成后才返回成功；`PERSISTENCE_UNCONFIRMED` 表示 `change` 已运行，但无法确认持久化。
 
 ### 消息、中断与发现
 

@@ -1002,6 +1002,125 @@ describe('continuable model selection', () => {
     }
   })
 
+  it('changes a cold child through a maintenance restoration without inference, lifecycle events, or capacity', async () => {
+    const { ctx, parent, adapter } = await setup([textResponse('first'), 'hang', textResponse('continued')])
+    parkParent(ctx, parent)
+    await subagentConfigs.get(ctx)!.update({ maxActiveSubagents: 1 })
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+      await waitNoActivation(ctx, target.childId)
+      const before = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      const busy = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      await vi.waitFor(() => { expect(adapter.requests).toHaveLength(2) })
+      const lifecycle: string[] = []
+      ctx.on('subagent/start', ({ id }) => { lifecycle.push(`start ${id}`) })
+      ctx.on('subagent/end', ({ id }) => { lifecycle.push(`end ${id}`) })
+      const parentSeq = parent.session.seq
+      const title = { title: 'Kept by maintenance', messageSeqs: [], source: { kind: 'user' as const } }
+      const changed: Agent[] = []
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'ancestor', agent: parent }, testSignal, (agent) => {
+        changed.push(agent)
+        expect(ctx.agents.get(target.childId)).toBe(agent)
+        agent.session.append('session/title', title)
+        return 'changed'
+      })).resolves.toBe('changed')
+      expect(changed.map(agent => agent.id)).toEqual([target.childId])
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
+      expect(managerState(ctx).resident.size).toBe(1)
+      expect(ctx.subagents.capacityOf(parent)).toEqual({ running: 1, limit: 1 })
+      expect(lifecycle).toEqual([])
+      expect(parent.session.seq).toBe(parentSeq)
+      expect(adapter.requests).toHaveLength(2)
+      const after = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      expect(after.events.slice(0, before.events.length)).toEqual(before.events)
+      expect(after.events.slice(before.events.length)).toEqual([
+        expect.objectContaining({ type: 'session/end-seed', data: {} }),
+        expect.objectContaining({ type: 'session/title', data: title }),
+      ])
+      await busy.dispose()
+      await queuePrompt(ctx, target.childId, message('continue after maintenance'))
+      await waitNoActivation(ctx, target.childId)
+      expect(adapter.requests).toHaveLength(3)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('changes a live child in place through its running Agent', async () => {
+    const { ctx, parent } = await setup(['hang'])
+    parkParent(ctx, parent)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      const live = ctx.agents.get(target.childId)
+      const title = { title: 'Kept while live', messageSeqs: [], source: { kind: 'user' as const } }
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, (agent) => {
+        expect(agent).toBe(live)
+        agent.session.append('session/title', title)
+        return Promise.resolve(agent.id)
+      })).resolves.toBe(target.childId)
+      expect(ctx.agents.get(target.childId)).toBe(live)
+      const stored = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      expect(stored.events.filter(event => event.type === 'session/title').map(event => event.data)).toEqual([title])
+      await target.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each(['live', 'cold'] as const)('refuses to change a %s child for an agent outside its creation ancestry', async (residency) => {
+    const { ctx, parent } = await setup(residency === 'live' ? ['hang'] : [textResponse('done')])
+    parkParent(ctx, parent)
+    const stranger = await ctx.agentLoop.create(brandString<SessionId>('maintenance-stranger'), { provider: 'mock', model: 'mock' })
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: residency === 'live' ? 'caller' : 'parent' })
+      if (residency === 'cold') await waitNoActivation(ctx, target.childId)
+      const change = vi.fn()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'ancestor', agent: stranger }, testSignal, change))
+        .rejects.toMatchObject({ code: 'UNAUTHORIZED', message: expect.stringContaining('maintaining agent') as string })
+      await expect(ctx.subagents.maintain(parent.id, { kind: 'ancestor', agent: parent }, testSignal, change))
+        .rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+      expect(change).not.toHaveBeenCalled()
+      if (residency === 'live') await target.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('reports a maintenance change as unconfirmed when no persistence listener confirms its flush', async () => {
+    const { ctx, parent } = await setup(['hang'])
+    parkParent(ctx, parent)
+    const flush = vi.spyOn(ctx.sessions, 'flush').mockResolvedValueOnce(false)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      const change = vi.fn()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, change))
+        .rejects.toMatchObject({ code: 'PERSISTENCE_UNCONFIRMED' })
+      expect(change).toHaveBeenCalledOnce()
+      await target.dispose()
+    } finally {
+      flush.mockRestore()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('releases a cold child whose change fails and admits the next change', async () => {
+    const { ctx, parent } = await setup([textResponse('done')])
+    parkParent(ctx, parent)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+      await waitNoActivation(ctx, target.childId)
+      const failure = new Error('change refused')
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, () => { throw failure }))
+        .rejects.toBe(failure)
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, agent => agent.id))
+        .resolves.toBe(target.childId)
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it.each(['live', 'cold'] as const)('requires an exact ancestor or user authority for a %s child', async (residency) => {
     const { ctx, parent } = await setup(residency === 'live' ? ['hang'] : [textResponse('done')])
     parkParent(ctx, parent)

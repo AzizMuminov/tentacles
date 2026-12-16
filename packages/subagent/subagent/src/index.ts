@@ -433,6 +433,32 @@ export class SubagentRuntime extends TypertRemoteService {
   }
 
   /**
+   * Change a child's durable state through its live Agent without running it,
+   * adding a message, or taking a capacity slot. A resident child is changed in
+   * place, after the child's earlier operations; a cold child is restored for
+   * maintenance only, under its live subagent tree root, and released before
+   * return. The restoration publishes no `subagent/start` or `subagent/end` and
+   * sends no completion notice; its `agent/created` listeners run as on any
+   * restoration and must not give the Agent input.
+   * @param childId - durable continuable child Session id.
+   * @param authority - trusted user operation or exact live creation ancestor.
+   * @param signal - cancellation before the change runs.
+   * @param change - runs once with the child's live Agent and writes through its Session.
+   * @returns the change's result after the child's Session is flushed.
+   * @throws {SubagentError} when access or child availability fails; CONTINUATION_UNAVAILABLE
+   * when the child has pending input or receives input while restored; PERSISTENCE_UNCONFIRMED
+   * when the change ran but no durability listener confirmed the flush.
+   */
+  async maintain<T>(
+    childId: SessionId,
+    authority: SubagentInterruptAuthority,
+    signal: AbortSignal,
+    change: (agent: Agent) => T | Promise<T>,
+  ): Promise<T> {
+    return this.requireManager().maintain(childId, authority, signal, change)
+  }
+
+  /**
    * Close admission and stop all instances in the selected subagent trees, then await
    * pending startup and cleanup. Ordinary members are ignored. The cutoff lasts
    * until each exact root leaves the registry; unrelated subagent trees remain live.
