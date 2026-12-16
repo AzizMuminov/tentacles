@@ -16,7 +16,7 @@ Three cases settle a creator regardless of its children: a live failure, structu
 
 Host completion does not join a member that waits only for children. Each child is joined on its own state, so a creator above a parked child stays resident without delaying the host, as a parked child does.
 
-The residency matches [continuable subagent conversations](../feature/2026-07-28-continuable-subagent-conversations.md), and the result timing matches [unified subagent activations](../simplification/2026-09-17-unified-subagent-activations.md).
+The residency matches [continuable subagent conversations](../../archived/feature/2026-07-28-continuable-subagent-conversations.md), and the result timing matches [unified subagent activations](../../archived/simplification/2026-09-17-unified-subagent-activations.md).
 
 ## Alternatives considered
 

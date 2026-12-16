@@ -16,7 +16,7 @@ Status: implemented
 
 宿主完成检查不等待只在等待子级的成员。每个子级按自身状态被等待，因此停放子级之上的创建者继续驻留，但不延迟宿主完成，与停放子级本身一致。
 
-驻留方式与[可继续的 subagent 对话](../feature/2026-07-28-continuable-subagent-conversations.zh.md)一致，结果时机与[统一的 subagent activation](../simplification/2026-09-17-unified-subagent-activations.zh.md)一致。
+驻留方式与[可继续的 subagent 对话](../../archived/feature/2026-07-28-continuable-subagent-conversations.md)一致，结果时机与[统一的 subagent activation](../../archived/simplification/2026-09-17-unified-subagent-activations.md)一致。
 
 ## 考虑过的替代方案
 

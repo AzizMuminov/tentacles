@@ -24,8 +24,8 @@
   en: 86c982223fab1a3a
   zh: 3d220d8ed84eab9a
 /deepseek-ai-dsh-subagent/use-this-package/activation-capacity:
-  en: 2f5e9954c1d46cfd
-  zh: 5c91bac0434d2c96
+  en: fda8c0ebe224e66c
+  zh: be6d5bb05dcd5984
 /deepseek-ai-dsh-subagent/use-this-package/local-and-external-children:
   en: d6eef66bc1d293fe
   zh: e4754d38212c0b2e
@@ -36,8 +36,8 @@
   en: 3486c481e0a21ad6
   zh: e41ad433198c8e90
 /deepseek-ai-dsh-subagent/use-this-package/child-model-choices:
-  en: f4dd97ce98cba523
-  zh: 21040f0c0777b605
+  en: a6efdd36ba7dc7f8
+  zh: 2ae889e56774faa6
 /deepseek-ai-dsh-subagent/use-this-package/messaging-interrupting-and-discovering:
   en: bf3175c2218a16dd
   zh: 4be9271efe71ddb7
@@ -53,9 +53,9 @@
 /deepseek-ai-dsh-subagent/understand-the-implementation/source-map:
   en: 17289276ca562fc5
   zh: 510ca9109ec8b95d
-/deepseek-ai-dsh-subagent/understand-the-implementation/provider-preparation-and-structured-output:
-  en: 8e7455474a928b10
-  zh: 5dc6a2b9d4ed26dc
+/deepseek-ai-dsh-subagent/understand-the-implementation/provider-declarations-and-structured-output:
+  en: d8bd6c6101aa240d
+  zh: 2ada7c5f6f1f7450
 /deepseek-ai-dsh-subagent/understand-the-implementation/activation-settlement:
   en: 95d4d9bac9e15211
   zh: 3b8d094e187ea983
@@ -66,8 +66,8 @@
   en: 46ecefd726b0c2f1
   zh: 15c3ee54f2e49add
 /deepseek-ai-dsh-subagent/further-exploration:
-  en: 5b0f408dd901d90a
-  zh: e11866d5fd878327
+  en: eb6f275945d9d6aa
+  zh: cac0378b61b29fc0
 /deepseek-ai-dsh-subagent/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -87,8 +87,8 @@
   en: f7cec22ba9d3fb4f
   zh: 67b1d40f9b136f71
 /deepseek-ai-dsh-subagent/model-experience/settlement-notice/what-the-model-sees:
-  en: 45d8a22bad10fba2
-  zh: 0ebd7f4570150713
+  en: 2c737f83fc1ae9f5
+  zh: 50c2001eb567ca95
 /deepseek-ai-dsh-subagent/model-experience/settlement-notice/token-effect:
   en: 435e801179ee02c8
   zh: 72551f95c5ee7bca
@@ -126,8 +126,8 @@
   en: 59e848fca82a46fb
   zh: fcd6a8a2bb58609f
 /deepseek-ai-dsh-subagent/known-limitations-and-deferred-work:
-  en: a99a33a969028221
-  zh: d3c40b15fa5fbced
+  en: f4b41e263fcefbea
+  zh: 5b2e36723093cf75
 /deepseek-ai-dsh-subagent/known-limitations-and-deferred-work/dev-note:
   en: 25cc0909348666bb
   zh: 95517f12de100049

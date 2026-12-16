@@ -1,4 +1,7 @@
+/* oxlint-disable typescript/no-unsafe-assignment -- Vitest asymmetric matchers are typed as any. */
+
 import { listChildren } from '../src/list-children.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -104,7 +107,7 @@ async function setupWith(
       rmSync(persistedRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
   }
-  const loop = await ctx.plugin(AgentLoop, { agents: [] })
+  const loop = await ctx.plugin(AgentLoop, {})
   if (options.sessionQuery !== false) await ctx.plugin(TestSessionQuery)
   await mountWorkingDirectoryFixture(ctx)
   if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
@@ -273,6 +276,7 @@ describe('continuable activation capacity', () => {
     const ctx = new Context()
     try {
       await mountWorkingDirectoryFixture(ctx)
+      await ctx.plugin(PersistedSessionDataService)
       if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
       await expect(ctx.plugin(SubagentRuntime, { maxActiveSubagents })).rejects.toThrow()
     } finally {
@@ -284,6 +288,7 @@ describe('continuable activation capacity', () => {
     const ctx = new Context()
     try {
       await mountWorkingDirectoryFixture(ctx)
+      await ctx.plugin(PersistedSessionDataService)
       if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
       const live = await liveConfig(ctx, SubagentRuntime, { maxDepth: 4 })
       subagentConfigs.set(ctx, live)
@@ -779,7 +784,9 @@ describe('SubagentRuntime.startActivation', () => {
     }, { global: true })
 
     await expect(ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' }))
-      .rejects.toThrow(/start publication failed/)
+      .rejects.toThrow(expect.objectContaining({
+        errors: expect.arrayContaining([expect.objectContaining({ message: expect.stringContaining('start publication failed') })]),
+      }))
 
     await vi.waitFor(() => {
       expect(ctx.agents.list().map(agent => agent.id)).toEqual([brandString<SessionId>('parent')])
@@ -798,7 +805,7 @@ describe('SubagentRuntime.startActivation', () => {
     expect(ctx.agents.list().map(agent => agent.id)).toEqual([brandString<SessionId>('parent')])
   })
 
-  it('rejects an invalid continuable depth cap before provider preparation', async () => {
+  it('rejects an invalid continuable depth cap before creating the child', async () => {
     const { ctx, parent } = await setup([])
     await expect(ctx.subagents.startActivation({
       delivery: 'parent',
@@ -990,6 +997,125 @@ describe('continuable model selection', () => {
       await queuePrompt(ctx, target.childId, message('continue on cold choice'))
       await waitNoActivation(ctx, target.childId)
       expect(adapter.requests.map(request => request.model)).toEqual(['mock', 'mock', 'cold-selected'])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('changes a cold child through a maintenance restoration without inference, lifecycle events, or capacity', async () => {
+    const { ctx, parent, adapter } = await setup([textResponse('first'), 'hang', textResponse('continued')])
+    parkParent(ctx, parent)
+    await subagentConfigs.get(ctx)!.update({ maxActiveSubagents: 1 })
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+      await waitNoActivation(ctx, target.childId)
+      const before = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      const busy = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      await vi.waitFor(() => { expect(adapter.requests).toHaveLength(2) })
+      const lifecycle: string[] = []
+      ctx.on('subagent/start', ({ id }) => { lifecycle.push(`start ${id}`) })
+      ctx.on('subagent/end', ({ id }) => { lifecycle.push(`end ${id}`) })
+      const parentSeq = parent.session.seq
+      const title = { title: 'Kept by maintenance', messageSeqs: [], source: { kind: 'user' as const } }
+      const changed: Agent[] = []
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'ancestor', agent: parent }, testSignal, (agent) => {
+        changed.push(agent)
+        expect(ctx.agents.get(target.childId)).toBe(agent)
+        agent.session.append('session/title', title)
+        return 'changed'
+      })).resolves.toBe('changed')
+      expect(changed.map(agent => agent.id)).toEqual([target.childId])
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
+      expect(managerState(ctx).resident.size).toBe(1)
+      expect(ctx.subagents.capacityOf(parent)).toEqual({ running: 1, limit: 1 })
+      expect(lifecycle).toEqual([])
+      expect(parent.session.seq).toBe(parentSeq)
+      expect(adapter.requests).toHaveLength(2)
+      const after = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      expect(after.events.slice(0, before.events.length)).toEqual(before.events)
+      expect(after.events.slice(before.events.length)).toEqual([
+        expect.objectContaining({ type: 'session/end-seed', data: {} }),
+        expect.objectContaining({ type: 'session/title', data: title }),
+      ])
+      await busy.dispose()
+      await queuePrompt(ctx, target.childId, message('continue after maintenance'))
+      await waitNoActivation(ctx, target.childId)
+      expect(adapter.requests).toHaveLength(3)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('changes a live child in place through its running Agent', async () => {
+    const { ctx, parent } = await setup(['hang'])
+    parkParent(ctx, parent)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      const live = ctx.agents.get(target.childId)
+      const title = { title: 'Kept while live', messageSeqs: [], source: { kind: 'user' as const } }
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, (agent) => {
+        expect(agent).toBe(live)
+        agent.session.append('session/title', title)
+        return Promise.resolve(agent.id)
+      })).resolves.toBe(target.childId)
+      expect(ctx.agents.get(target.childId)).toBe(live)
+      const stored = await loadStoredSession(ctx.sessionPersistence, target.childId)
+      expect(stored.events.filter(event => event.type === 'session/title').map(event => event.data)).toEqual([title])
+      await target.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each(['live', 'cold'] as const)('refuses to change a %s child for an agent outside its creation ancestry', async (residency) => {
+    const { ctx, parent } = await setup(residency === 'live' ? ['hang'] : [textResponse('done')])
+    parkParent(ctx, parent)
+    const stranger = await ctx.agentLoop.create(brandString<SessionId>('maintenance-stranger'), { provider: 'mock', model: 'mock' })
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: residency === 'live' ? 'caller' : 'parent' })
+      if (residency === 'cold') await waitNoActivation(ctx, target.childId)
+      const change = vi.fn()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'ancestor', agent: stranger }, testSignal, change))
+        .rejects.toMatchObject({ code: 'UNAUTHORIZED', message: expect.stringContaining('maintaining agent') as string })
+      await expect(ctx.subagents.maintain(parent.id, { kind: 'ancestor', agent: parent }, testSignal, change))
+        .rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+      expect(change).not.toHaveBeenCalled()
+      if (residency === 'live') await target.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('reports a maintenance change as unconfirmed when no persistence listener confirms its flush', async () => {
+    const { ctx, parent } = await setup(['hang'])
+    parkParent(ctx, parent)
+    const flush = vi.spyOn(ctx.sessions, 'flush').mockResolvedValueOnce(false)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'caller' })
+      const change = vi.fn()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, change))
+        .rejects.toMatchObject({ code: 'PERSISTENCE_UNCONFIRMED' })
+      expect(change).toHaveBeenCalledOnce()
+      await target.dispose()
+    } finally {
+      flush.mockRestore()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('releases a cold child whose change fails and admits the next change', async () => {
+    const { ctx, parent } = await setup([textResponse('done')])
+    parkParent(ctx, parent)
+    try {
+      const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+      await waitNoActivation(ctx, target.childId)
+      const failure = new Error('change refused')
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, () => { throw failure }))
+        .rejects.toBe(failure)
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
+      await expect(ctx.subagents.maintain(target.childId, { kind: 'user' }, testSignal, agent => agent.id))
+        .resolves.toBe(target.childId)
+      expect(ctx.agents.get(target.childId)).toBeUndefined()
     } finally {
       await ctx.fiber.dispose()
     }
@@ -1791,7 +1917,7 @@ describe('target-only Queue residency routing', () => {
       capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
       inheritsParentContext: false,
       start: async () => { throw new Error('one-shot start is not used') },
-      prepareContinuable: () => Promise.resolve({}),
+      continuable: true,
     })
     const starts: SubagentRunInfo[] = []
     const ends: SubagentRunEndInfo[] = []
@@ -2681,7 +2807,7 @@ describe('continuable durability and teardown', () => {
       await persistence.dispose()
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop, {})
     await ctx.plugin(TestSessionQuery)
     await mountWorkingDirectoryFixture(ctx)
     if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
@@ -4200,6 +4326,25 @@ describe('continuable settlement delivery', () => {
     )
   })
 
+  it('tells the parent which failure ended the child turn', async () => {
+    const rateLimited: StreamChunk[] = [{
+      type: 'finish',
+      reason: { kind: 'error', failure: { message: 'raw provider body', code: 'RATE_LIMIT', status: 429 } },
+    }]
+    const { ctx, parent } = await setup([rateLimited, textResponse('parent ack')])
+    const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await waitNoActivation(ctx, started.childId)
+
+    await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
+    await expect(started.result).resolves.toEqual({
+      output: [], stopReason: 'error', diagnostic: 'Subagent failure (code: RATE_LIMIT; HTTP status: 429)',
+    })
+    expect(settlementNotices(parent)[0]!.text).toBe(
+      `Background subagent ${started.name} failed before it finished.\nIt left no closing message.\n`
+      + 'Subagent failure (code: RATE_LIMIT; HTTP status: 429)',
+    )
+  })
+
   it('tells the parent a policy-rejected delivery was declined, not finished', async () => {
     const { ctx, parent } = await setup([textResponse('parent ack')])
     // A pre-step rejection on the child — a UserPromptSubmit deny, a policy
@@ -4250,7 +4395,8 @@ describe('continuable settlement delivery', () => {
     const child = await loadStoredSession(ctx.sessionPersistence, started.childId)
     expect(hasUserText(child.events, 'second task')).toBe(false)
     expect(settlementNotices(parent)[0]!.text).toBe(
-      `Background subagent ${started.name} failed before it finished.\nIts closing message:\nthe answer`,
+      `Background subagent ${started.name} failed before it finished.\nIts closing message:\nthe answer\n`
+      + 'Subagent failure (code: UNKNOWN)',
     )
   })
 
@@ -4312,6 +4458,27 @@ describe('continuable settlement delivery', () => {
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
     expect(settlementNotices(parent)[0]!.text).toBe(
       `Background subagent ${started.name} was stopped before it finished.\nIt left no closing message.`,
+    )
+  })
+
+  it('tells the parent that the user stopped the child', async () => {
+    const release = Promise.withResolvers<undefined>()
+    const adapter = new GatedAdapter([
+      { chunks: textResponse('working'), gate: release.promise },
+      { chunks: textResponse('parent ack') },
+    ])
+    const { ctx, parent } = await setupWith(adapter)
+    const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+
+    ctx.subagents.interrupt(started.childId, { kind: 'user' })
+    release.resolve(undefined)
+    await waitNoActivation(ctx, started.childId)
+
+    await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
+    expect(settlementNotices(parent)[0]!.text).toBe(
+      `Background subagent ${started.name} was stopped before it finished.\nIt left no closing message.\n`
+      + 'The user stopped this subagent.',
     )
   })
 
@@ -5035,7 +5202,7 @@ describe('continuable errors', () => {
       await persistenceFiber.dispose()
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     })
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop, {})
     await mountWorkingDirectoryFixture(ctx)
     if (ctx.get('sessionProjections') === undefined) await ctx.plugin(SessionProjectionRegistry)
     const serviceFiber = await ctx.plugin(SubagentRuntime)
