@@ -5864,6 +5864,8 @@ export interface Config {
   slotWaitMs?: number
   /** Longest wait for a live-agent slot before one start fails, in milliseconds (default 120000). */
   maxSlotWaitMs?: number
+  /** Copies of the calling agent; the clone tool is registered when it is set. */
+  clone?: CloneConfig
 }
 
 /** One role the calling agent may hire. */
@@ -5917,6 +5919,17 @@ export interface ReviewConfig {
    * (default false).
    */
   renewRounds?: boolean
+}
+
+/** How an agent starts a copy of itself. */
+export interface CloneConfig {
+  /**
+   * Subagent provider that starts a child with its parent's conversation up to the calling message, in the
+   * parent's preset and model. A provider that starts fresh agents is refused at the first call.
+   */
+  subagentProvider: string
+  /** Model-facing name of the tool (default `clone`). */
+  toolName?: string
 }
 
 /** One model that agents in a role run on, with its share of that role's hires. */

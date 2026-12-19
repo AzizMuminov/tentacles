@@ -32,15 +32,18 @@
 /deepseek-ai-dsh-tool-hire/use-this-package/agents-beside-the-root:
   en: 49711d4556fe9f2e
   zh: 139e633576d433c4
+/deepseek-ai-dsh-tool-hire/use-this-package/copies-of-the-calling-agent:
+  en: bacd0ff7464f407d
+  zh: e6a14848f900194b
 /deepseek-ai-dsh-tool-hire/use-this-package/counting-an-agent-s-own-tool-calls:
   en: 0753c35480cc64bc
   zh: ee48d6c87f3d357f
 /deepseek-ai-dsh-tool-hire/use-this-package/minimal-configuration:
-  en: 1303b476f0e71709
-  zh: 190f6df94195f59e
+  en: f0f592afbb33e528
+  zh: 3318173df97dff10
 /deepseek-ai-dsh-tool-hire/use-this-package/failures:
-  en: 6354ec2d691d280b
-  zh: 74df69041db0a006
+  en: 5f1825afc92e162c
+  zh: ea7467d381fce5c8
 /deepseek-ai-dsh-tool-hire/understand-the-implementation:
   en: 25c9ab40ccf72b16
   zh: 464d144cf9879590
@@ -153,8 +156,8 @@
   en: d24032bb02a0419f
   zh: 6edec6599e8ed8e3
 /deepseek-ai-dsh-tool-hire/known-limitations-and-deferred-work:
-  en: 631d836328b4faf7
-  zh: 7770781019aa50d7
+  en: e31196940e119300
+  zh: c6da5da020b6e21c
 /deepseek-ai-dsh-tool-hire/known-limitations-and-deferred-work/dev-note:
   en: 4a3d7d238b5f1f50
   zh: 292e267b4e7fbae0

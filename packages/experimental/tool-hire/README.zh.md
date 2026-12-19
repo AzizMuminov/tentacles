@@ -70,6 +70,10 @@ kind: "package-reference"
 
 `partners` 列出在无人雇用的 agent 旁启动的 agent 的名称。这样的 agent 收到其用户的第一条消息时，每个伙伴作为它的子级启动，带有逐字相同的消息和相同的组合，因此拥有相同的工具和指令。它们每一个（包括第一个 agent）都在每个请求的运行时上下文中读到谁与它持有同一任务。无法启动的伙伴会连同原因在那里列出，插件会记录一条警告日志。
 
+### 调用方 agent 的副本
+
+配置了 `clone` 时，作用域内的每个 agent 都有 `clone` 工具：它为调用方启动一个带有一项任务的副本，并在副本完成后返回其最终回复。副本以调用方截至发起调用的那条消息之前的对话开始，使用调用方的预设与模型，因此任务可以很短。同一条消息中的多次调用并行执行。`clone.subagentProvider` 必须指向会传递父级对话的提供方，例如设置了 `cut: step` 的 `dsh-subagent-fork-in-process`；从空白开始的提供方会被拒绝。副本不是受雇 agent：它没有提交与评审，运行期间计入整棵树的存活 agent 上限，调用返回时即被销毁。
+
 ### 统计 agent 自身的工具调用
 
 `maxOwnCalls` 和 `ownCallsNoticeEvery` 开启对 agent 自己发起的工具调用的计数。本插件的三个工具和 `ownCallsFree` 中的名称不计数。agent 收到工作时计数重新开始：雇用方发来的消息，无人雇用时其用户发来的消息，或返回修正项的提交。设置了 `maxOwnCalls` 时，超过上限的计数调用以 `HIRE_OWN_WORK_SPENT` 失败。设置了 `ownCallsNoticeEvery` 时，每满这个数量的计数调用，其结果之后跟随一条负载通知，`hire` 的结果也带有同样的负载行。
@@ -108,6 +112,7 @@ kind: "package-reference"
 | `maxOwnCalls` | 无上限 | agent 每次收到工作后可发起的计数工具调用的最大数量。 |
 | `ownCallsNoticeEvery` | 无通知 | 每满这么多次计数调用后向 agent 显示其负载。 |
 | `ownCallsFree` | 无 | 其他不计数的工具名称。 |
+| `clone` | 无 | 注册 `clone` 工具。`subagentProvider` 必填；`toolName` 默认为 `clone`。 |
 | `hireToolName`、`handInToolName`、`reviewToolName` | `hire`、`hand_in`、`review` | 面向模型的工具名称。它们必须互不相同。 |
 | `maxHandoffChars` | `8192` | 交给 critic 或后续目标的 agent 的每个文本块的最大字符数。 |
 | `maxResultChars` | `16384` | `hand_in` 或 `review` 结果以及发给雇用方的消息的最大字符数。 |
@@ -130,6 +135,7 @@ kind: "package-reference"
 | `HIRE_NO_TASK` | 调用方的对话中没有可供对照评判的任务，例如压缩（compaction）替换了它之后。 |
 | `HIRE_REVIEW_RUNNING` | 调用方在对其工作的评审运行期间又请求了评审。 |
 | `HIRE_OWN_WORK_SPENT` | 调用方自上次收到工作以来已发起 `maxOwnCalls` 次计数调用。 |
+| `HIRE_CLONE_UNFINISHED` | 调用方的副本未完成其轮次就结束了。 |
 
 -----
 
@@ -320,6 +326,8 @@ Your load now. Tool calls of your own since you last received work: 10. Hired ag
 - **压缩可能移除任务**——评审从对话中读取任务，因此一旦压缩替换了雇用消息，`hand_in` 和 `review` 就以 `HIRE_NO_TASK` 失败；被压缩替换掉的此前整体成果评判也不会交给下一个 critic。
 - **目标列表需要每个受雇角色都有评审**——雇用到某个角色的列表，如果该角色的 preset 没有挂载带 `review` 的本插件，会停留在第一个目标，且不报错。
 - **停止已结束目标的 agent 会中断正在运行的轮次**——在修改中途被停止的 agent 会让该修改停留在当时的状态。
+- **副本可能在它自己的受雇者报告之前就回复**——`clone` 在副本的轮次结束时返回；副本雇用的 agent 会继续工作，之后它们的报告无人接收。副本的任务文本要求它等待，但没有机制强制执行。
+- **副本会重发原 agent 的对话**——副本的每个请求都携带它开始时继承的整个前缀，因此对话很长的 agent 的副本从第一个请求起就很大。
 - **没有组合测试或录制的会话**——本包的测试手工构建上下文；没有测试通过 Loader 启动本插件，也没有录制会话快照覆盖其模型可见文本。
 
 <a id="dev-note"></a>

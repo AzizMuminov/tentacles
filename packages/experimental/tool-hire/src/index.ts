@@ -186,6 +186,19 @@ export interface Config {
   slotWaitMs?: number
   /** Longest wait for a live-agent slot before one start fails, in milliseconds (default 120000). */
   maxSlotWaitMs?: number
+  /** Copies of the calling agent; the clone tool is registered when it is set. */
+  clone?: CloneConfig
+}
+
+/** How an agent starts a copy of itself. */
+export interface CloneConfig {
+  /**
+   * Subagent provider that starts a child with its parent's conversation up to the calling message, in the
+   * parent's preset and model. A provider that starts fresh agents is refused at the first call.
+   */
+  subagentProvider: string
+  /** Model-facing name of the tool (default `clone`). */
+  toolName?: string
 }
 
 /** Schemastery configuration for hiring and hand-in. */
@@ -281,6 +294,7 @@ interface ResolvedConfig {
   readonly maxResultChars: number
   readonly slotWaitMs: number
   readonly maxSlotWaitMs: number
+  readonly clone: { readonly subagentProvider: string; readonly toolName: string } | undefined
 }
 
 /** One point of a critic's own list: something a result must have for the goal of the task to be reached. */
@@ -420,12 +434,18 @@ function resolveConfig(config: Config): ResolvedConfig {
   const slotWaitMs = config.slotWaitMs ?? 5000
   const maxSlotWaitMs = config.maxSlotWaitMs ?? 120_000
   if (!normalized(subagentProvider)) throw new TypeError('subagentProvider must be a non-empty normalized string')
-  const toolNames = [hireToolName, handInToolName, reviewToolName]
+  const clone = config.clone === undefined
+    ? undefined
+    : { subagentProvider: config.clone.subagentProvider, toolName: config.clone.toolName ?? 'clone' }
+  if (clone !== undefined && !normalized(clone.subagentProvider)) {
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('clone.subagentProvider must be a non-empty normalized string')
+  }
+  const toolNames = [hireToolName, handInToolName, reviewToolName, ...clone === undefined ? [] : [clone.toolName]]
   if (!toolNames.every(normalized)) {
-    throw new TypeError('hireToolName, handInToolName and reviewToolName must be non-empty normalized strings')
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('hireToolName, handInToolName, reviewToolName and clone.toolName must be non-empty normalized strings')
   }
   if (new Set(toolNames).size < toolNames.length) {
-    throw new TypeError('hireToolName, handInToolName and reviewToolName must differ')
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('hireToolName, handInToolName, reviewToolName and clone.toolName must differ')
   }
   const seen = new Set<string>()
   const roles = (config.roles ?? []).map((role): ResolvedRole => {
@@ -442,7 +462,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     }
   })
   const review = config.review
-  if (roles.length === 0 && review === undefined) throw new TypeError('configure roles, review, or both')
+  if (roles.length === 0 && review === undefined && clone === undefined) throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('configure roles, review, clone, or several of them')
   const goalLists = config.goalLists === true
   if (goalLists && roles.length === 0) throw new TypeError('goalLists needs roles')
   // Schemastery materializes an omitted list as an empty one.
@@ -504,6 +524,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     maxResultChars,
     slotWaitMs,
     maxSlotWaitMs,
+    clone,
   }
 }
 
@@ -1289,6 +1310,36 @@ interface Judging {
   flight: Flight | undefined
 }
 
+/** What the clone tool takes. */
+interface CloneArgs {
+  readonly task: string
+  readonly name?: string | undefined
+}
+
+/** What the clone tool returns. */
+interface Cloned {
+  /** The name other agents write to the copy by. */
+  readonly name: string
+  /** The copy's final reply. */
+  readonly reply: string
+}
+
+function presentClone(args: CloneArgs): ToolCallView {
+  return { card: 'generic', title: 'clone', rawInput: args.task }
+}
+
+/**
+ * The message a copy starts with. It follows the copied conversation, so it says whose conversation that was
+ * and that only the task below is the copy's.
+ */
+function clonePrompt(task: string): string {
+  return [
+    'You are a copy of the agent whose conversation stands above. That agent started you with the task below and goes on with its own work, so everything above is yours to draw on, and the work it describes is not yours to do: do the task below and nothing else.',
+    'You have the same tools as that agent. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.',
+    `Your task:\n${task}`,
+  ].join('\n\n')
+}
+
 /** What both forms of the hiring tool take. */
 interface HireArgs {
   readonly role: string
@@ -1754,6 +1805,88 @@ export function apply(ctx: Context, config: Config): void {
         return besideNote([ROOT_AGENT_NAME, ...names.filter(name => name !== self)], ROOT_AGENT_NAME, [])
       },
     })
+  }
+
+  const { clone } = resolved
+  if (clone !== undefined) {
+    const cloneTool = defineTool({
+      name: clone.toolName,
+      description: 'Start a copy of yourself and give it one task. The copy begins with your whole conversation up to this message, so it knows everything you have read, been told and decided, and it has your tools: its task can be short and can refer to what you already know. '
+        + 'It does that task only, on its own, and this call returns its final reply when it has finished. '
+        + 'Use it to do independent parts of your own work at the same time: several calls in one message run side by side, and you go on when all of them have returned. '
+        + 'A copy sees nothing you do after this message, and you see nothing of its work but its reply and what it wrote to disk, so give each copy a part that does not need the others\' results and a place of its own to write.',
+      parameters: {
+        task: {
+          type: 'string',
+          required: true,
+          description: 'The one part of your work this copy is to finish: the result it answers for, where it writes, and what belongs to you or to other copies. What your conversation already holds need not be repeated.',
+        },
+        name: {
+          type: 'string',
+          description: 'Short name other agents write to this copy by: 1 to 32 lower-case letters, digits or hyphens, starting with a letter, unique among the agents you started.',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', required: true },
+            reply: { type: 'string', required: true },
+          },
+        },
+        render: (_args: CloneArgs, value: Cloned): ContentBlock[] => [{ type: 'text', text: `Your copy ${JSON.stringify(value.name)} finished. Its reply:\n\n${value.reply}` }],
+      },
+      isConcurrencySafe: () => true,
+      async execute(args, exec): Promise<Cloned> {
+        const original = exec.agent
+        if (original === undefined) {
+          throw new ToolContextUnavailableError(`${clone.toolName} requires a calling agent (exec.agent was undefined)`)
+        }
+        const task = args.task.trim()
+        if (task.length === 0) throw new ToolArgsError(['task must be a non-empty string'])
+        const provider = ctx.subagents.getProvider(clone.subagentProvider)
+        if (provider === undefined) {
+          throw new HireError(`subagent provider "${clone.subagentProvider}" is not registered`, 'HIRE_PROVIDER_UNAVAILABLE')
+        }
+        if (!provider.inheritsParentContext) {
+          throw new HireError(`subagent provider "${clone.subagentProvider}" starts fresh agents; a copy needs one that passes its parent's conversation on`, 'HIRE_PROVIDER_UNSUPPORTED')
+        }
+        const maxDepth = ctx.subagents.resolveMaxDepth()
+        const activation = await startWhenSlotFree({ label: 'Your copy', signal: exec.signal }, () => ctx.subagents.startActivation({
+          provider: clone.subagentProvider,
+          label: hireLabel('copy', task),
+          ...args.name === undefined ? {} : { name: args.name },
+          delivery: 'caller',
+          signal: exec.signal,
+          prompt: [{ type: 'text', text: clonePrompt(task) }],
+          parent: original,
+          ...maxDepth === undefined ? {} : { maxDepth },
+        }))
+        // A started copy no longer follows the start signal: the caller's cancellation ends the wait here
+        // and the disposal below stops the copy.
+        try {
+          const result = await orAborted(activation.result, exec.signal)
+          const reply = result.output.map(block => block.type === 'text' ? block.text : '').join('').trim()
+          if (result.stopReason !== 'completed') {
+            throw new HireError(
+              `Your copy ${JSON.stringify(activation.name)} ended without finishing its task (${result.stopReason}${result.diagnostic === undefined ? '' : `: ${result.diagnostic}`}). What it wrote to disk is still there; look at it before you give the task out again.${reply.length === 0 ? '' : `\n\nIts last words:\n${bound(reply, resolved.maxResultChars)}`}`,
+              'HIRE_CLONE_UNFINISHED',
+            )
+          }
+          return {
+            name: activation.name,
+            reply: reply.length === 0 ? 'It gave no reply. Look at what it wrote to disk.' : bound(reply, resolved.maxResultChars),
+          }
+        } finally {
+          await activation.dispose()
+        }
+      },
+      presentCall: presentClone,
+      presentResult,
+    })
+    registered.set(cloneTool.name, cloneTool)
+    ctx.tools.register(cloneTool)
   }
 
   if (resolved.withholdReview) ctx.tools.restrict({ deny: [resolved.reviewToolName, resolved.handInToolName] })

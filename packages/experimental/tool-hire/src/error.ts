@@ -7,7 +7,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
  * - `HIRE_PROVIDER_UNAVAILABLE` — the configured subagent provider is not registered; load it or change `subagentProvider`.
  * - `HIRE_PROVIDER_UNSUPPORTED` — the configured provider lacks preset selection, a depth limit, model selection for a
  *   role that names a model, or structured output for reviews, or it inherits parent context; configure a fresh
- *   provider with those features.
+ *   provider with those features. For the clone tool: `clone.subagentProvider` starts fresh agents; configure one
+ *   that passes the parent's conversation on.
  * - `HIRE_TEAM_FULL` — the tree stayed at its live-agent limit for `maxSlotWaitMs`; nothing was started, so the caller
  *   repeats the call when fewer agents are running.
  * - `HIRE_SPAN_FULL` — the caller already has `maxDirectReports` hired agents at work; nothing was started, so the
@@ -19,6 +20,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
  * - `HIRE_REVIEW_RUNNING` — the agent handed in again while a review of its work was still running; wait for that result.
  * - `HIRE_OWN_WORK_SPENT` — the agent has made `maxOwnCalls` counted tool calls since it last received work; the call
  *   was not run, so the agent hires for what is left or hands in.
+ * - `HIRE_CLONE_UNFINISHED` — a copy of the calling agent ended without completing its turn; what it wrote to disk
+ *   remains, so the agent inspects that before it gives the task out again.
  */
 export const HIRE_ERROR_CODES = [
   'HIRE_PROVIDER_UNAVAILABLE',
@@ -29,6 +32,7 @@ export const HIRE_ERROR_CODES = [
   'HIRE_NO_TASK',
   'HIRE_REVIEW_RUNNING',
   'HIRE_OWN_WORK_SPENT',
+  'HIRE_CLONE_UNFINISHED',
 ] as const
 
 /** One code from {@link HIRE_ERROR_CODES}. */

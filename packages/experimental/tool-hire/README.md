@@ -70,6 +70,10 @@ A list stops at a goal that is not found reached, and the hirer's message says s
 
 `partners` lists the names of agents that are started beside an agent nobody hired. When such an agent receives its first message from its user, each partner starts as its child with that message word for word and with the same composition, so it has the same tools and instructions. Each of them, the first agent included, reads in the runtime context of every request who holds the task with it. A partner that cannot be started is named there with the reason, and the plugin logs a warning.
 
+### Copies of the calling agent
+
+With `clone` configured, every agent in scope has a `clone` tool: it starts a copy of the caller with one task and returns the copy's final reply when the copy has finished. The copy begins with the caller's conversation up to the message that made the call, in the caller's preset and model, so a task can be short. Several calls in one message run side by side. `clone.subagentProvider` must name a provider that passes the parent's conversation on, such as `dsh-subagent-fork-in-process` with `cut: step`; a fresh provider is refused. A copy is not hired: it has no hand-in and no review, it counts against the tree's live-agent limit while it runs, and it is disposed when the call returns.
+
 ### Counting an agent's own tool calls
 
 `maxOwnCalls` and `ownCallsNoticeEvery` turn on a count of the tool calls an agent makes itself. The three tools of this plugin and the names in `ownCallsFree` are not counted. The count starts again when the agent receives work: a message from its hirer, a message from its user when nobody hired it, or a hand-in that returns fixes. With `maxOwnCalls`, a counted call past the limit fails with `HIRE_OWN_WORK_SPENT`. With `ownCallsNoticeEvery`, a load notice follows the result of every that-many-th counted call, and the result of `hire` carries the same load line.
@@ -108,6 +112,7 @@ A plugin without a bundle patch mounts through `cordis.yml` rows. This row regis
 | `maxOwnCalls` | no limit | Most counted tool calls an agent makes after each time it receives work. |
 | `ownCallsNoticeEvery` | no notice | Show an agent its load after every this many counted calls. |
 | `ownCallsFree` | none | Further tool names that are not counted. |
+| `clone` | none | Register the `clone` tool. `subagentProvider` is required; `toolName` defaults to `clone`. |
 | `hireToolName`, `handInToolName`, `reviewToolName` | `hire`, `hand_in`, `review` | Model-facing tool names. They must differ. |
 | `maxHandoffChars` | `8192` | Maximum characters of each block handed to a critic or to the agent of a later goal. |
 | `maxResultChars` | `16384` | Maximum characters of a `hand_in` or `review` result and of a message to a hirer. |
@@ -130,6 +135,7 @@ Each failure below reaches the model as the error of the call that caused it.
 | `HIRE_NO_TASK` | The caller's conversation holds no task to judge against, as after a compaction that replaced it. |
 | `HIRE_REVIEW_RUNNING` | The caller asked for a review while one of its work was running. |
 | `HIRE_OWN_WORK_SPENT` | The caller made `maxOwnCalls` counted calls since it last received work. |
+| `HIRE_CLONE_UNFINISHED` | A copy of the caller ended without completing its turn. |
 
 -----
 
@@ -320,6 +326,8 @@ These limits define what the tools do not yet support. They are current constrai
 - **A compaction can remove the task** — reviews read the task from the conversation, so `hand_in` and `review` fail with `HIRE_NO_TASK` once a compaction has replaced the hiring message, and earlier whole-result judgements that a compaction replaced are not handed to the next critic.
 - **A goal list needs review in every hired role** — a list hired into a role whose preset does not mount this plugin with `review` stays at its first goal without an error.
 - **Stopping the agents of an ended goal cuts off running turns** — an agent stopped in the middle of a change leaves that change as it stood.
+- **A copy can reply before its own hires have reported** — `clone` returns at the end of the copy's turn; agents the copy hired keep working, and their reports then reach nobody. The copy's task text asks it to wait; nothing enforces it.
+- **A copy resends its original's conversation** — every request of a copy carries the whole prefix it began with, so copies of an agent with a long conversation are large from their first request.
 - **No composition test or recorded Session** — the package's tests build contexts by hand; no test boots the plugin through the Loader, and no recorded-Session snapshot covers its model-visible text.
 
 <a id="dev-note"></a>

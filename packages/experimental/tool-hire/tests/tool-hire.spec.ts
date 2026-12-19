@@ -2691,16 +2691,152 @@ describe('dsh-tool-hire: agents started beside the first', () => {
   })
 })
 
+describe('dsh-tool-hire: copies of the calling agent', () => {
+  /** An output block that carries no text. */
+  const IMAGE: ImageBlock = {
+    type: 'image',
+    attachment: { attachmentId: brandString<ImageBlock['attachment']['attachmentId']>('att-1'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+  }
+
+  /** A provider that passes its parent's conversation on, as the clone tool requires. */
+  const COPY: SubagentProvider = {
+    name: 'copy',
+    capabilities: { agentOptions: true, agentPreset: false, outputSchema: true, depthLimit: true },
+    inheritsParentContext: true,
+    continuable: true,
+  }
+
+  /** Mount the plugin with the clone tool, and answer every start with one copy that ends as `result` says. */
+  async function cloning(result: Partial<SubagentResult> | 'running' = {}, config: Partial<toolHire.Config> = {}) {
+    const mounted = await setup([], { config: { clone: { subagentProvider: 'copy' }, ...config } })
+    mounted.ctx.subagents.registerProvider(COPY)
+    let disposed = 0
+    const starts = vi.spyOn(mounted.ctx.subagents, 'startActivation').mockImplementation(spec => Promise.resolve({
+      childId: brandString<SessionId>('copy-child'),
+      name: spec.name ?? 'lead/roof/agent-1',
+      result: result === 'running'
+        ? new Promise<SubagentResult>(() => undefined)
+        : Promise.resolve({ output: [{ type: 'text', text: '  The tiles are in game/tiles.js.  ' }], stopReason: 'completed', ...result }),
+      dispose: () => {
+        disposed += 1
+        return Promise.resolve()
+      },
+    }))
+    return { ...mounted, starts, disposed: () => disposed }
+  }
+
+  it('starts a copy with the caller\'s conversation and the task, waits for it, and returns its final reply', async () => {
+    const { ctx, agent, starts, disposed } = await cloning()
+
+    const result = await execute(ctx, 'clone', { task: '  Make the tiles.  ', name: 'tiles' }, { agent })
+
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('expected the copy to finish')
+    expect(result.value).toEqual({ name: 'tiles', reply: 'The tiles are in game/tiles.js.' })
+    expect(text(result)).toBe('Your copy "tiles" finished. Its reply:\n\nThe tiles are in game/tiles.js.')
+    expect(starts).toHaveBeenCalledTimes(1)
+    const spec = starts.mock.calls[0]![0]
+    expect(spec).toMatchObject({
+      provider: 'copy',
+      label: 'copy: Make the tiles.',
+      name: 'tiles',
+      delivery: 'caller',
+      maxDepth: ctx.subagents.resolveMaxDepth(),
+      prompt: [{
+        type: 'text',
+        text: 'You are a copy of the agent whose conversation stands above. That agent started you with the task below and goes on with its own work, so everything above is yours to draw on, and the work it describes is not yours to do: do the task below and nothing else.\n\n'
+          + 'You have the same tools as that agent. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.\n\n'
+          + 'Your task:\nMake the tiles.',
+      }],
+    })
+    expect(spec.parent).toBe(agent)
+    // A copy joins its original's preset and model.
+    expect('agentPreset' in spec).toBe(false)
+    expect('agentOptions' in spec).toBe(false)
+    expect(disposed()).toBe(1)
+  })
+
+  it('leaves the name and the depth to the runtime, and says so when a copy gives no reply', async () => {
+    const { ctx, agent, starts } = await cloning({ output: [] })
+    vi.spyOn(ctx.subagents, 'resolveMaxDepth').mockReturnValue(undefined)
+
+    const result = await execute(ctx, 'clone', { task: 'Make the tiles.' }, { agent })
+
+    expect(result.isError).toBe(false)
+    expect(text(result)).toBe('Your copy "lead/roof/agent-1" finished. Its reply:\n\nIt gave no reply. Look at what it wrote to disk.')
+    expect('name' in starts.mock.calls[0]![0]).toBe(false)
+    expect('maxDepth' in starts.mock.calls[0]![0]).toBe(false)
+  })
+
+  it('reports a copy that ended without finishing, with its last words and the reason', async () => {
+    const cut = await cloning({ stopReason: 'aborted', diagnostic: 'stopped by an ancestor' })
+    const stopped = await execute(cut.ctx, 'clone', { task: 'Make the tiles.' }, { agent: cut.agent })
+    expect(stopped.error?.info).toEqual({ name: 'HireError', code: 'HIRE_CLONE_UNFINISHED' })
+    expect(text(stopped)).toContain('Your copy "lead/roof/agent-1" ended without finishing its task (aborted: stopped by an ancestor). What it wrote to disk is still there; look at it before you give the task out again.\n\nIts last words:\nThe tiles are in game/tiles.js.')
+    expect(cut.disposed()).toBe(1)
+
+    const silent = await cloning({ stopReason: 'aborted', output: [IMAGE] })
+    const quiet = await execute(silent.ctx, 'clone', { task: 'Make the tiles.' }, { agent: silent.agent })
+    expect(text(quiet)).toContain('ended without finishing its task (aborted). What it wrote to disk is still there; look at it before you give the task out again.')
+    expect(text(quiet)).not.toContain('Its last words')
+  })
+
+  it('stops the copy when the caller cancels the wait', async () => {
+    const { ctx, agent, starts, disposed } = await cloning('running')
+    const controller = new AbortController()
+    const pending = execute(ctx, 'clone', { task: 'Make the tiles.' }, { agent, signal: controller.signal })
+    await vi.waitFor(() => { expect(starts).toHaveBeenCalledTimes(1) })
+    controller.abort()
+    expect((await pending).error?.info).toEqual({ name: 'AbortError', code: 'ABORTED' })
+    expect(disposed()).toBe(1)
+  })
+
+  it('refuses an empty task, a call without an agent, and a provider that cannot copy', async () => {
+    const { ctx, agent, starts } = await cloning()
+    expect(text(await execute(ctx, 'clone', { task: '   ' }, { agent }))).toContain('task must be a non-empty string')
+    expect(text(await execute(ctx, 'clone', { task: 'Make the tiles.' }))).toContain('clone requires a calling agent')
+    expect(starts).not.toHaveBeenCalled()
+
+    const missing = await setup([], { config: { clone: { subagentProvider: 'copy' } } })
+    const unregistered = await execute(missing.ctx, 'clone', { task: 'Make the tiles.' }, { agent: missing.agent })
+    expect(unregistered.error?.info).toEqual({ name: 'HireError', code: 'HIRE_PROVIDER_UNAVAILABLE' })
+    expect(text(unregistered)).toContain('subagent provider "copy" is not registered')
+
+    const fresh = await setup([], { config: { clone: { subagentProvider: 'fresh' } } })
+    const unsupported = await execute(fresh.ctx, 'clone', { task: 'Make the tiles.' }, { agent: fresh.agent })
+    expect(unsupported.error?.info).toEqual({ name: 'HireError', code: 'HIRE_PROVIDER_UNSUPPORTED' })
+    expect(text(unsupported)).toContain('subagent provider "fresh" starts fresh agents; a copy needs one that passes its parent\'s conversation on')
+    expect(fresh.provider.requests).toHaveLength(0)
+  })
+
+  it('registers under a configured name, alone when nothing else is configured, and is not counted as own work', async () => {
+    const alone = await setup([], { base: { clone: { subagentProvider: 'copy', toolName: 'copy_me' } } })
+    const tool = alone.ctx.tools.get('copy_me')!
+    expect(tool.presentCall!({ task: 'Make the tiles.' })).toEqual({ card: 'generic', title: 'clone', rawInput: 'Make the tiles.' })
+    expect(tool.isConcurrencySafe!({ task: 'Make the tiles.' })).toBe(true)
+    expect(alone.ctx.tools.get('clone')).toBeUndefined()
+    expect(alone.ctx.tools.get('hire')).toBeUndefined()
+    expect(alone.ctx.tools.get('review')).toBeUndefined()
+    await alone.fiber.dispose()
+    expect(alone.ctx.tools.get('copy_me')).toBeUndefined()
+
+    const counted = await cloning({}, { maxOwnCalls: 1 })
+    for (let call = 0; call < 2; call += 1) {
+      expect((await execute(counted.ctx, 'clone', { task: 'Make the tiles.' }, { agent: counted.agent })).isError).toBe(false)
+    }
+  })
+})
+
 describe('dsh-tool-hire: configuration', () => {
   it('rejects invalid direct-apply config before touching injected services', () => {
     const apply = (config: Partial<toolHire.Config>) => () => { toolHire.apply(new Context(), Object.assign({}, BASE, config)) }
     expect(apply({ subagentProvider: '' })).toThrow('subagentProvider must be a non-empty normalized string')
-    const named = 'hireToolName, handInToolName and reviewToolName must be non-empty normalized strings'
+    const named = 'hireToolName, handInToolName, reviewToolName and clone.toolName must be non-empty normalized strings'
     expect(apply({ hireToolName: ' ' })).toThrow(named)
     expect(apply({ handInToolName: '' })).toThrow(named)
     expect(apply({ reviewToolName: ' review' })).toThrow(named)
-    expect(apply({ handInToolName: 'hire' })).toThrow('hireToolName, handInToolName and reviewToolName must differ')
-    expect(apply({ reviewToolName: 'hand_in' })).toThrow('hireToolName, handInToolName and reviewToolName must differ')
+    expect(apply({ handInToolName: 'hire' })).toThrow('hireToolName, handInToolName, reviewToolName and clone.toolName must differ')
+    expect(apply({ reviewToolName: 'hand_in' })).toThrow('hireToolName, handInToolName, reviewToolName and clone.toolName must differ')
     const partner = 'every partner needs a name of 1 to 32 lower-case letters, digits or hyphens that starts with a letter and is not "lead"'
     expect(apply({ partners: ['Second'] })).toThrow(partner)
     expect(apply({ partners: ['lead'] })).toThrow(partner)
@@ -2720,8 +2856,11 @@ describe('dsh-tool-hire: configuration', () => {
     expect(apply({ roles: [{ ...MANAGER, models: [{ ...model, model: '' }] }] })).toThrow('every model of role "manager" needs a non-empty normalized provider and model')
     expect(apply({ roles: [{ ...MANAGER, models: [{ ...model, weight: 0.5 }] }] })).toThrow('every model of role "manager" needs a positive safe integer weight')
     expect(apply({ goalLists: true, roles: [] })).toThrow('goalLists needs roles')
-    expect(() => { toolHire.apply(new Context(), {}) }).toThrow('configure roles, review, or both')
-    expect(() => { toolHire.apply(new Context(), { roles: [] }) }).toThrow('configure roles, review, or both')
+    expect(apply({ clone: { subagentProvider: ' copy' } })).toThrow('clone.subagentProvider must be a non-empty normalized string')
+    expect(apply({ clone: { subagentProvider: 'copy', toolName: '' } })).toThrow('hireToolName, handInToolName, reviewToolName and clone.toolName must be non-empty normalized strings')
+    expect(apply({ clone: { subagentProvider: 'copy', toolName: 'hire' } })).toThrow('hireToolName, handInToolName, reviewToolName and clone.toolName must differ')
+    expect(() => { toolHire.apply(new Context(), {}) }).toThrow('configure roles, review, clone, or several of them')
+    expect(() => { toolHire.apply(new Context(), { roles: [] }) }).toThrow('configure roles, review, clone, or several of them')
     expect(apply({ review: { ...REVIEW, agentPreset: ' critic' } })).toThrow('review needs a non-empty normalized agentPreset')
     expect(apply({ review: { ...REVIEW, maxRounds: 0 } })).toThrow('review.maxRounds must be a positive safe integer')
     expect(apply({ review: { agentPreset: REVIEW.agentPreset, provider: REVIEW.provider, maxRounds: REVIEW.maxRounds } })).toThrow('review needs provider and model together')
