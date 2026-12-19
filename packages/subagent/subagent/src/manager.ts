@@ -158,6 +158,11 @@ function failureMessage(error: unknown): string {
 export class SubagentManager {
   /** Child session id → its live Activation. Process-local, never durable. */
   private readonly resident = new Map<SessionId, Activation>()
+  /**
+   * Local children started with caller delivery. A later restoration of one keeps that policy, so its parent is
+   * not sent a settlement notice the starting caller never asked for. Process-local, never durable.
+   */
+  private readonly callerDelivered = new Set<SessionId>()
   /** Root identities retain their pool across child settlement without retaining dead roots. */
   private readonly rootPools = new WeakMap<Agent, ActivationPool>()
   /** Materializations admitted before drain, tracked through publication or rollback. */
@@ -1170,6 +1175,7 @@ export class SubagentManager {
       maintenance: inputs.kind === 'local' && inputs.maintenance === true,
     }
     void activation.result.promise.catch(() => undefined)
+    if (activation.delivery === 'caller' && resource.kind === 'local') this.callerDelivered.add(childId)
     this.resident.set(childId, activation)
     try {
       this.assertAdmitting(root)
@@ -1585,6 +1591,7 @@ export class SubagentManager {
           },
           signal,
           maintenance: maintenance !== undefined,
+          delivery: this.callerDelivered.has(childId) ? 'caller' : undefined,
         })
       } catch (error: unknown) {
         signal.throwIfAborted()
