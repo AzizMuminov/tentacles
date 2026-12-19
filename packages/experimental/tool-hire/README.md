@@ -57,6 +57,10 @@ A hired agent submits `{ summary, files, evidence }` to `hand_in`, and the call 
 
 With `review.judgeTeam`, every accepted hand-in is followed by a second fresh critic that judges the hirer's own whole result against the hirer's own task, and the hirer reads that verdict in the hand-in message. One such judgement runs at a time for one hirer. Hand-ins accepted while it runs are judged together by the next one.
 
+With `review.atEnd` above 0, an agent nobody hired is judged where it would end a turn while no agent of its subagent tree is at work. A critic judges its result as it stands against its task, as `review` does, and is given the agent's closing reply in place of a summary. On "not reached" the agent reads the judgement in a user-role message with the source kind `hire-end` and the same turn continues. On "reached", or where no critic gives a verdict, the turn ends; the missing verdict is logged as a warning. `review.atEnd` is the number of such judgements that keep the agent at work, and the count starts again when the agent's user writes to it.
+
+With `review.picturesDir`, every critic may name the pictures it took of the result and other files it made that show it, at most `review.picturesKeep`; a critic that names none is asked nothing more. After each verdict they are copied to a folder of their own under `review.picturesDir`: `<agent name>/<review number>-<reached|open>/` for an agent's own work and `<hirer name>/whole-<number>-<reached|open>/` for a hirer's whole result, each with a `PICTURES.md` that lists every copy and what it shows. The next critic of the same work is given that folder and is asked to make the same of the result as it is now and open old and new together. A named file that does not exist or is larger than `review.picturesMaxBytes` is left out, and `PICTURES.md` names it when the review keeps another file; the verdict stands. A relative path a critic names is read from the process's working directory; a picture is kept from any path, every other file only from inside that directory. With `review.userNotes`, every critic is also given the content of that file as what the user said after seeing the result: the file as it stands when the critic starts, the end of it when it is longer than `maxHandoffChars`.
+
 ### Goal lists
 
 With `goalLists: true`, `hire` takes a required `goals` array beside `task`. The goals are reached one at a time and in order, each by a fresh agent in the hired role. That agent is given its goal, the hirer's `task`, the goals after its own, and an account of each goal reached before it. The agent for the next goal starts when a critic finds a goal reached, in one of two ways:
@@ -69,6 +73,10 @@ A list stops at a goal that is not found reached, and the hirer's message says s
 ### Agents beside the root
 
 `partners` lists the names of agents that are started beside an agent nobody hired. When such an agent receives its first message from its user, each partner starts as its child with that message word for word and with the same composition, so it has the same tools and instructions. Each of them, the first agent included, reads in the runtime context of every request who holds the task with it. A partner that cannot be started is named there with the reason, and the plugin logs a warning.
+
+### Copies of the calling agent
+
+With `clone` configured, every agent in scope has a `clone` tool: it starts a copy of the caller with one task and returns the copy's final reply when the copy has finished. The copy begins with the caller's conversation up to the message that made the call, in the caller's preset and model, so a task can be short. Several calls in one message run side by side. `clone.subagentProvider` must name a provider that passes the parent's conversation on, such as `dsh-subagent-fork-in-process` with `cut: step`; a fresh provider is refused. A copy is not hired: it has no hand-in and no review, it counts against the tree's live-agent limit while it runs, and it is disposed when the call returns.
 
 ### Counting an agent's own tool calls
 
@@ -97,10 +105,15 @@ A plugin without a bundle patch mounts through `cordis.yml` rows. This row regis
 |---|---|---|
 | `subagentProvider` | `spawn` | Subagent provider that starts hired agents and critics. |
 | `roles` | none | Roles a caller may hire. Each has `id`, `description`, `agentPreset`, and optionally `provider` with `model`, or `models`. |
-| `review` | none | Review policy: `agentPreset` and `maxRounds` are required; `provider` with `model`, `judgeTeam`, `handIn` and `renewRounds` are optional. |
+| `review` | none | Review policy: `agentPreset` and `maxRounds` are required; `provider` with `model`, `judgeTeam`, `handIn`, `renewRounds`, `atEnd`, `picturesDir`, `picturesKeep`, `picturesMaxBytes` and `userNotes` are optional. |
 | `review.judgeTeam` | `false` | Judge the hirer's whole result after each accepted hand-in. |
 | `review.handIn` | `true` | Register `hand_in`. Set `false` in a scope whose agents nobody hired. |
 | `review.renewRounds` | `false` | Give an agent new rounds when its hirer has written since its last closed hand-in. |
+| `review.atEnd` | `0` | How many times a critic's "not reached" keeps an agent nobody hired at work where it would end a turn. `0` never judges there. |
+| `review.picturesDir` | none | Absolute folder in which the pictures critics take of a result, and other files they make that show it, are kept for the next critic of the same work. Unset: no file is asked for or kept. |
+| `review.picturesKeep` | `6` | Most files kept of one review. |
+| `review.picturesMaxBytes` | `4194304` | Largest file kept, in bytes. |
+| `review.userNotes` | none | Absolute path of a file with what the user said after seeing the result; every critic is given its content. |
 | `goalLists` | `false` | Take an ordered `goals` array with every hire. |
 | `partners` | none | Names of agents started beside an agent nobody hired. |
 | `withholdReview` | `false` | Hide the `review` and `hand_in` tools of an outer instance from this instance's scope. |
@@ -108,6 +121,7 @@ A plugin without a bundle patch mounts through `cordis.yml` rows. This row regis
 | `maxOwnCalls` | no limit | Most counted tool calls an agent makes after each time it receives work. |
 | `ownCallsNoticeEvery` | no notice | Show an agent its load after every this many counted calls. |
 | `ownCallsFree` | none | Further tool names that are not counted. |
+| `clone` | none | Register the `clone` tool. `subagentProvider` is required; `toolName` defaults to `clone`. |
 | `hireToolName`, `handInToolName`, `reviewToolName` | `hire`, `hand_in`, `review` | Model-facing tool names. They must differ. |
 | `maxHandoffChars` | `8192` | Maximum characters of each block handed to a critic or to the agent of a later goal. |
 | `maxResultChars` | `16384` | Maximum characters of a `hand_in` or `review` result and of a message to a hirer. |
@@ -130,6 +144,7 @@ Each failure below reaches the model as the error of the call that caused it.
 | `HIRE_NO_TASK` | The caller's conversation holds no task to judge against, as after a compaction that replaced it. |
 | `HIRE_REVIEW_RUNNING` | The caller asked for a review while one of its work was running. |
 | `HIRE_OWN_WORK_SPENT` | The caller made `maxOwnCalls` counted calls since it last received work. |
+| `HIRE_CLONE_UNFINISHED` | A copy of the caller ended without completing its turn. |
 
 -----
 
@@ -320,6 +335,8 @@ These limits define what the tools do not yet support. They are current constrai
 - **A compaction can remove the task** — reviews read the task from the conversation, so `hand_in` and `review` fail with `HIRE_NO_TASK` once a compaction has replaced the hiring message, and earlier whole-result judgements that a compaction replaced are not handed to the next critic.
 - **A goal list needs review in every hired role** — a list hired into a role whose preset does not mount this plugin with `review` stays at its first goal without an error.
 - **Stopping the agents of an ended goal cuts off running turns** — an agent stopped in the middle of a change leaves that change as it stood.
+- **A copy can reply before its own hires have reported** — `clone` returns at the end of the copy's turn; agents the copy hired keep working, and their reports then reach nobody. The copy's task text asks it to wait; nothing enforces it.
+- **A copy resends its original's conversation** — every request of a copy carries the whole prefix it began with, so copies of an agent with a long conversation are large from their first request.
 - **No composition test or recorded Session** — the package's tests build contexts by hand; no test boots the plugin through the Loader, and no recorded-Session snapshot covers its model-visible text.
 
 <a id="dev-note"></a>

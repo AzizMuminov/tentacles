@@ -304,6 +304,14 @@ export interface SubagentProvider {
    */
   readonly inheritsParentContext: boolean
   /**
+   * Where the history of an inheriting {@link SubagentProvider.continuable} provider's child
+   * ends; `turn` when absent. `turn`: at the parent's last completed turn. `step`: before the
+   * parent's in-flight assistant message, so a child started from a tool call inherits what the
+   * parent's model was sent for that message; the manager closes the parent's open turn in the
+   * child's log with forked results and step and turn endings.
+   */
+  readonly inheritedCut?: 'turn' | 'step' | undefined
+  /**
    * Optional static provider-owned provider/model route for child Agent
    * options. Consumers merge tool/model overrides over these values before
    * preflight; providers whose route derives from the parent omit it. The value

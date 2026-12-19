@@ -57,6 +57,10 @@ kind: "package-reference"
 
 设置了 `review.judgeTeam` 时，每次提交被接受后，会有第二个全新的 critic 对照雇用方自己的任务评判雇用方自己的整体成果，雇用方在提交消息中读到该裁决。对同一个雇用方，同一时间只运行一次这样的评判。评判运行期间被接受的提交由下一次评判一并评判。
 
+`review.atEnd` 大于 0 时，无人雇用的 agent 在即将结束一个回合、且其 subagent 树中没有 agent 在工作时接受评判。critic 像 `review` 那样对照该 agent 的任务评判其当前成果，并以该 agent 的结束回复代替摘要。裁决为“未达到”时，该 agent 在一条来源类型为 `hire-end` 的用户角色消息中读到评判，同一回合继续。裁决为“已达到”或没有 critic 给出裁决时，回合结束；缺失的裁决记录为一条警告日志。`review.atEnd` 是这类评判让该 agent 继续工作的次数，该 agent 的用户再次给它写消息后重新计数。
+
+设置了 `review.picturesDir` 时，每个 critic 都可以列出它为成果拍下的图片以及它制作的、能展示成果的其他文件，最多 `review.picturesKeep` 个；没有列出任何文件的 critic 不会再被追问。每次裁决之后，这些图片被复制到 `review.picturesDir` 下各自的文件夹：agent 自己的工作放在 `<agent 名称>/<评审序号>-<reached|open>/`，雇用方的整体成果放在 `<雇用方名称>/whole-<序号>-<reached|open>/`，每个文件夹都有一个 `PICTURES.md`，列出每份副本及其展示的内容。同一工作的下一个 critic 会得到该文件夹，并被要求对当前成果制作同样的内容，把新旧一起打开。所列文件不存在或大于 `review.picturesMaxBytes` 时被略去，该次评审保存了其他文件时 `PICTURES.md` 会列出它；裁决不变。critic 给出的相对路径从进程的工作目录读取；图片可以来自任何路径，其他文件只能来自该目录之内。设置了 `review.userNotes` 时，每个 critic 还会得到该文件的内容，作为用户看到成果之后所说的话：critic 启动时文件的当前内容，长于 `maxHandoffChars` 时取其末尾。
+
 ### 目标列表
 
 设置 `goalLists: true` 时，`hire` 在 `task` 之外接受一个必填的 `goals` 数组。目标按顺序逐个达成，每个目标由一个以受雇角色启动的全新 agent 负责。该 agent 拿到自己的目标、雇用方的 `task`、排在它之后的目标，以及此前每个已达成目标的说明。critic 认定一个目标已达成时，下一个目标的 agent 启动，方式有两种：
@@ -69,6 +73,10 @@ kind: "package-reference"
 ### 根 agent 旁的 agent
 
 `partners` 列出在无人雇用的 agent 旁启动的 agent 的名称。这样的 agent 收到其用户的第一条消息时，每个伙伴作为它的子级启动，带有逐字相同的消息和相同的组合，因此拥有相同的工具和指令。它们每一个（包括第一个 agent）都在每个请求的运行时上下文中读到谁与它持有同一任务。无法启动的伙伴会连同原因在那里列出，插件会记录一条警告日志。
+
+### 调用方 agent 的副本
+
+配置了 `clone` 时，作用域内的每个 agent 都有 `clone` 工具：它为调用方启动一个带有一项任务的副本，并在副本完成后返回其最终回复。副本以调用方截至发起调用的那条消息之前的对话开始，使用调用方的预设与模型，因此任务可以很短。同一条消息中的多次调用并行执行。`clone.subagentProvider` 必须指向会传递父级对话的提供方，例如设置了 `cut: step` 的 `dsh-subagent-fork-in-process`；从空白开始的提供方会被拒绝。副本不是受雇 agent：它没有提交与评审，运行期间计入整棵树的存活 agent 上限，调用返回时即被销毁。
 
 ### 统计 agent 自身的工具调用
 
@@ -97,10 +105,15 @@ kind: "package-reference"
 |---|---|---|
 | `subagentProvider` | `spawn` | 启动受雇 agent 和 critic 的 subagent 提供方。 |
 | `roles` | 无 | 调用方可以雇用的角色。每个角色有 `id`、`description`、`agentPreset`，并可选地带 `provider` 与 `model`，或 `models`。 |
-| `review` | 无 | 评审策略：`agentPreset` 和 `maxRounds` 必填；`provider` 与 `model`、`judgeTeam`、`handIn` 和 `renewRounds` 可选。 |
+| `review` | 无 | 评审策略：`agentPreset` 和 `maxRounds` 必填；`provider` 与 `model`、`judgeTeam`、`handIn`、`renewRounds`、`atEnd`、`picturesDir`、`picturesKeep`、`picturesMaxBytes` 和 `userNotes` 可选。 |
 | `review.judgeTeam` | `false` | 每次提交被接受后评判雇用方的整体成果。 |
 | `review.handIn` | `true` | 注册 `hand_in`。在其 agent 无人雇用的作用域中设为 `false`。 |
 | `review.renewRounds` | `false` | 雇用方在 agent 上一次提交结束之后写过消息时，给该 agent 新的评审轮。 |
+| `review.atEnd` | `0` | 无人雇用的 agent 即将结束回合时，critic 的“未达到”让它继续工作的次数。`0` 表示不在此处评判。 |
+| `review.picturesDir` | 无 | 绝对路径的文件夹，保存 critic 为成果拍下的图片以及它制作的、能展示成果的其他文件，供同一工作的下一个 critic 使用。未设置时不要求也不保存任何文件。 |
+| `review.picturesKeep` | `6` | 一次评审最多保存的文件数。 |
+| `review.picturesMaxBytes` | `4194304` | 保存的文件的最大字节数。 |
+| `review.userNotes` | 无 | 一个文件的绝对路径，其中是用户看到成果之后所说的话；每个 critic 都会得到其内容。 |
 | `goalLists` | `false` | 每次雇用都接受一个有序的 `goals` 数组。 |
 | `partners` | 无 | 在无人雇用的 agent 旁启动的 agent 的名称。 |
 | `withholdReview` | `false` | 在本实例的作用域内隐藏外层实例的 `review` 和 `hand_in` 工具。 |
@@ -108,6 +121,7 @@ kind: "package-reference"
 | `maxOwnCalls` | 无上限 | agent 每次收到工作后可发起的计数工具调用的最大数量。 |
 | `ownCallsNoticeEvery` | 无通知 | 每满这么多次计数调用后向 agent 显示其负载。 |
 | `ownCallsFree` | 无 | 其他不计数的工具名称。 |
+| `clone` | 无 | 注册 `clone` 工具。`subagentProvider` 必填；`toolName` 默认为 `clone`。 |
 | `hireToolName`、`handInToolName`、`reviewToolName` | `hire`、`hand_in`、`review` | 面向模型的工具名称。它们必须互不相同。 |
 | `maxHandoffChars` | `8192` | 交给 critic 或后续目标的 agent 的每个文本块的最大字符数。 |
 | `maxResultChars` | `16384` | `hand_in` 或 `review` 结果以及发给雇用方的消息的最大字符数。 |
@@ -130,6 +144,7 @@ kind: "package-reference"
 | `HIRE_NO_TASK` | 调用方的对话中没有可供对照评判的任务，例如压缩（compaction）替换了它之后。 |
 | `HIRE_REVIEW_RUNNING` | 调用方在对其工作的评审运行期间又请求了评审。 |
 | `HIRE_OWN_WORK_SPENT` | 调用方自上次收到工作以来已发起 `maxOwnCalls` 次计数调用。 |
+| `HIRE_CLONE_UNFINISHED` | 调用方的副本未完成其轮次就结束了。 |
 
 -----
 
@@ -320,6 +335,8 @@ Your load now. Tool calls of your own since you last received work: 10. Hired ag
 - **压缩可能移除任务**——评审从对话中读取任务，因此一旦压缩替换了雇用消息，`hand_in` 和 `review` 就以 `HIRE_NO_TASK` 失败；被压缩替换掉的此前整体成果评判也不会交给下一个 critic。
 - **目标列表需要每个受雇角色都有评审**——雇用到某个角色的列表，如果该角色的 preset 没有挂载带 `review` 的本插件，会停留在第一个目标，且不报错。
 - **停止已结束目标的 agent 会中断正在运行的轮次**——在修改中途被停止的 agent 会让该修改停留在当时的状态。
+- **副本可能在它自己的受雇者报告之前就回复**——`clone` 在副本的轮次结束时返回；副本雇用的 agent 会继续工作，之后它们的报告无人接收。副本的任务文本要求它等待，但没有机制强制执行。
+- **副本会重发原 agent 的对话**——副本的每个请求都携带它开始时继承的整个前缀，因此对话很长的 agent 的副本从第一个请求起就很大。
 - **没有组合测试或录制的会话**——本包的测试手工构建上下文；没有测试通过 Loader 启动本插件，也没有录制会话快照覆盖其模型可见文本。
 
 <a id="dev-note"></a>

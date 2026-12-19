@@ -35,6 +35,8 @@
  * @module @deepseek-ai/dsh-tool-hire
  */
 
+import { readFile } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -44,6 +46,7 @@ import type { ContentBlock, ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'hire-load': { kind: 'hire-load' } & ContextFormed
+    'hire-end': { kind: 'hire-end' } & ContextFormed
   }
 }
 
@@ -56,6 +59,8 @@ import type {} from '@deepseek-ai/dsh-token-meter'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import type { ObjectJsonSchema, ToolCallView, ToolExecutionResult, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { HireError } from './error.ts'
+import { storePictures } from './pictures.ts'
+import type { JudgePicture, PictureFolder } from './pictures.ts'
 
 export const name = 'tool-hire'
 export const inject = ['tools', 'subagents', 'agents', 'systemPrompt']
@@ -123,6 +128,34 @@ export interface ReviewConfig {
    * (default false).
    */
   renewRounds?: boolean
+  /**
+   * How many times a critic's verdict keeps an agent nobody hired at work when it would end a turn (default 0:
+   * never). Such an agent's turn end is where its work ends for its user, and nobody reviews it. With a count,
+   * each time the agent would end a turn while no agent it hired is at work, a critic first judges its result as
+   * it stands against its task, as the review tool does, from the agent's closing words. On "not reached" the
+   * agent reads that judgement in the same turn and goes on working; on "reached", or where no critic gives a
+   * verdict, the turn ends. The count starts again when the agent's user writes to it.
+   */
+  atEnd?: number
+  /**
+   * Absolute folder in which the pictures critics take of a result, and other files they make that show it, are
+   * kept. With it, every critic may name such files, at most `picturesKeep`; they are copied to a folder of their
+   * own per review, and the next critic of the same work is pointed to them to set the result beside. A critic
+   * that names none is asked nothing more. A relative path a critic names is read from the process's working
+   * directory; a picture is kept from any path, every other file only from inside that directory. Unset: no file
+   * is asked for or kept.
+   */
+  picturesDir?: string
+  /** Most files kept of one review (default 6). Needs `picturesDir`. */
+  picturesKeep?: number
+  /** Largest file kept, in bytes (default 4194304). Needs `picturesDir`. */
+  picturesMaxBytes?: number
+  /**
+   * Absolute path of a file holding what the user said after seeing the result. Every critic reads it as it
+   * stands when the critic starts, the end of it when it is longer than `maxHandoffChars`. Unset, or while the
+   * file does not exist: critics are given no such words.
+   */
+  userNotes?: string
 }
 
 /** Deployment policy for hiring, review and hand-in. At least one of `roles` and `review` is required. */
@@ -186,6 +219,19 @@ export interface Config {
   slotWaitMs?: number
   /** Longest wait for a live-agent slot before one start fails, in milliseconds (default 120000). */
   maxSlotWaitMs?: number
+  /** Copies of the calling agent; the clone tool is registered when it is set. */
+  clone?: CloneConfig
+}
+
+/** How an agent starts a copy of itself. */
+export interface CloneConfig {
+  /**
+   * Subagent provider that starts a child with its parent's conversation up to the calling message, in the
+   * parent's preset and model. A provider that starts fresh agents is refused at the first call.
+   */
+  subagentProvider: string
+  /** Model-facing name of the tool (default `clone`). */
+  toolName?: string
 }
 
 /** Schemastery configuration for hiring and hand-in. */
@@ -222,11 +268,21 @@ export const Config: z<Config> = z.object({
     judgeTeam: z.boolean().default(false),
     handIn: z.boolean().default(true),
     renewRounds: z.boolean().default(false),
+    atEnd: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(0),
+    picturesDir: z.string(),
+    picturesKeep: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(6),
+    picturesMaxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(4_194_304),
+    userNotes: z.string(),
   }).default(undefined as never),
   maxHandoffChars: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(8192),
   maxResultChars: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(16_384),
   slotWaitMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(5000),
   maxSlotWaitMs: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).default(120_000),
+  // Prevent Schemastery from materializing an omitted clone policy as `{}`.
+  clone: z.object({
+    subagentProvider: z.string().required(),
+    toolName: z.string().default('clone'),
+  }).default(undefined as never),
 })
 
 /** A provider route and model that a start request pins. */
@@ -255,6 +311,11 @@ interface ResolvedReview {
   readonly judgeTeam: boolean
   readonly handIn: boolean
   readonly renewRounds: boolean
+  readonly atEnd: number
+  /** Where critics' pictures are kept, and how many and how large; undefined while none is asked for. */
+  readonly pictures: { readonly dir: string; readonly keep: number; readonly maxBytes: number } | undefined
+  /** File holding what the user said after seeing the result. */
+  readonly userNotes: string | undefined
 }
 
 /** The count of an agent's own tool calls: what is not counted, the limit, and how often the agent is shown it. */
@@ -281,6 +342,7 @@ interface ResolvedConfig {
   readonly maxResultChars: number
   readonly slotWaitMs: number
   readonly maxSlotWaitMs: number
+  readonly clone: { readonly subagentProvider: string; readonly toolName: string } | undefined
 }
 
 /** One point of a critic's own list: something a result must have for the goal of the task to be reached. */
@@ -302,6 +364,8 @@ interface Verdict {
   /** Parts of the task itself that kept the result from being better. */
   readonly blockers: readonly string[]
   readonly evidence: readonly string[]
+  /** The pictures the critic took of the result; none when it named none or was not asked for any. */
+  readonly pictures: readonly JudgePicture[]
 }
 
 /** One earlier review of an agent's work: a round of its hand-ins, or a look it asked for with the review tool. */
@@ -309,6 +373,8 @@ interface Past {
   readonly verdict: Verdict
   /** Whether the agent asked for it with the review tool: such a look uses no review round. */
   readonly early: boolean
+  /** The folder that review's pictures were kept in; undefined when none was kept. */
+  readonly pictures: PictureFolder | undefined
 }
 
 /** How many review rounds the reviews in `past` used. */
@@ -332,6 +398,12 @@ interface ReviewResult {
   report: string
 }
 
+/** One look at an agent's result as it stands. */
+interface Looked extends ReviewResult {
+  /** Whether the critic found the goal of the agent's task reached; undefined where no critic gave a verdict. */
+  readonly reached: boolean | undefined
+}
+
 /** How one hand-in ended for the agent that made it. */
 type HandInStatus = 'fix' | 'accepted' | 'not-reached' | 'no-rounds-left' | 'unreviewed'
 
@@ -344,7 +416,12 @@ interface HandInResult {
   report: string
 }
 
-const VERDICT_SCHEMA: ObjectJsonSchema = {
+/**
+ * The report format of a critic.
+ * @param keep - The most pictures a critic may name; undefined leaves the pictures out of the format.
+ * @returns The JSON schema of a verdict.
+ */
+const verdictSchema = (keep: number | undefined): ObjectJsonSchema => ({
   type: 'object',
   properties: {
     points: {
@@ -364,10 +441,24 @@ const VERDICT_SCHEMA: ObjectJsonSchema = {
     fixes: { type: 'array', items: { type: 'string' }, description: 'At most five changes the worker should make, most important first, one concrete change per entry. Empty when nothing needs to change.' },
     blockers: { type: 'array', items: { type: 'string' }, description: 'Parts of the task itself that keep the result from being better, one per entry: quote the part and say what it prevents. Empty when the task does not stand in the way.' },
     evidence: { type: 'array', items: { type: 'string' }, description: 'Paths of the screenshots and files you judged from.' },
+    ...keep === undefined
+      ? {}
+      : {
+        pictures: {
+          type: 'array',
+          description: `The pictures you took of the result while judging, and other files you made that show it, at most ${keep} in all: for each its path and, in a few words, what it shows and from where. Leave it out when you made none.`,
+          items: {
+            type: 'object',
+            properties: { path: { type: 'string' }, shows: { type: 'string' } },
+            required: ['path', 'shows'],
+            additionalProperties: false,
+          },
+        },
+      },
   },
   required: ['points', 'fixes', 'blockers', 'evidence'],
   additionalProperties: false,
-}
+})
 
 function normalized(value: string): boolean {
   return value.length > 0 && value === value.trim()
@@ -420,12 +511,18 @@ function resolveConfig(config: Config): ResolvedConfig {
   const slotWaitMs = config.slotWaitMs ?? 5000
   const maxSlotWaitMs = config.maxSlotWaitMs ?? 120_000
   if (!normalized(subagentProvider)) throw new TypeError('subagentProvider must be a non-empty normalized string')
-  const toolNames = [hireToolName, handInToolName, reviewToolName]
+  const clone = config.clone === undefined
+    ? undefined
+    : { subagentProvider: config.clone.subagentProvider, toolName: config.clone.toolName ?? 'clone' }
+  if (clone !== undefined && !normalized(clone.subagentProvider)) {
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('clone.subagentProvider must be a non-empty normalized string')
+  }
+  const toolNames = [hireToolName, handInToolName, reviewToolName, ...clone === undefined ? [] : [clone.toolName]]
   if (!toolNames.every(normalized)) {
-    throw new TypeError('hireToolName, handInToolName and reviewToolName must be non-empty normalized strings')
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('hireToolName, handInToolName, reviewToolName and clone.toolName must be non-empty normalized strings')
   }
   if (new Set(toolNames).size < toolNames.length) {
-    throw new TypeError('hireToolName, handInToolName and reviewToolName must differ')
+    throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('hireToolName, handInToolName, reviewToolName and clone.toolName must differ')
   }
   const seen = new Set<string>()
   const roles = (config.roles ?? []).map((role): ResolvedRole => {
@@ -442,7 +539,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     }
   })
   const review = config.review
-  if (roles.length === 0 && review === undefined) throw new TypeError('configure roles, review, or both')
+  if (roles.length === 0 && review === undefined && clone === undefined) throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('configure roles, review, clone, or several of them')
   const goalLists = config.goalLists === true
   if (goalLists && roles.length === 0) throw new TypeError('goalLists needs roles')
   // Schemastery materializes an omitted list as an empty one.
@@ -460,6 +557,14 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (review !== undefined) {
     if (!normalized(review.agentPreset)) throw new TypeError('review needs a non-empty normalized agentPreset')
     if (!positiveInteger(review.maxRounds)) throw new TypeError('review.maxRounds must be a positive safe integer')
+    if (review.picturesDir !== undefined && !isAbsolute(review.picturesDir)) throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('review.picturesDir must be an absolute path')
+    if (review.userNotes !== undefined && !isAbsolute(review.userNotes)) throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('review.userNotes must be an absolute path')
+    if (review.picturesKeep !== undefined && !positiveInteger(review.picturesKeep)) {
+      throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('review.picturesKeep must be a positive safe integer')
+    }
+    if (review.picturesMaxBytes !== undefined && !positiveInteger(review.picturesMaxBytes)) {
+      throw /* plain-error: plugin load-time config validation matching sibling checks. */ new TypeError('review.picturesMaxBytes must be a positive safe integer')
+    }
   }
   const { maxOwnCalls, ownCallsNoticeEvery } = config
   // Schemastery materializes an omitted list as an empty one.
@@ -499,11 +604,17 @@ function resolveConfig(config: Config): ResolvedConfig {
         judgeTeam: review.judgeTeam === true,
         handIn: review.handIn !== false,
         renewRounds: review.renewRounds === true,
+        atEnd: review.atEnd ?? 0,
+        pictures: review.picturesDir === undefined
+          ? undefined
+          : { dir: review.picturesDir, keep: review.picturesKeep ?? 6, maxBytes: review.picturesMaxBytes ?? 4_194_304 },
+        userNotes: review.userNotes,
       },
     maxHandoffChars,
     maxResultChars,
     slotWaitMs,
     maxSlotWaitMs,
+    clone,
   }
 }
 
@@ -546,7 +657,7 @@ function readPoint(value: unknown): Point | undefined {
  */
 function readVerdict(value: unknown): Verdict | undefined {
   if (!isRecord(value)) return undefined
-  const { points, fixes, blockers, evidence } = value
+  const { points, fixes, blockers, evidence, pictures } = value
   if (!Array.isArray(points) || points.length === 0) return undefined
   if (!isStringList(fixes) || !isStringList(blockers) || !isStringList(evidence)) return undefined
   const read: Point[] = []
@@ -555,7 +666,20 @@ function readVerdict(value: unknown): Verdict | undefined {
     if (point === undefined) return undefined
     read.push(point)
   }
-  return { points: read, reached: read.every(point => point.reached), fixes, blockers, evidence }
+  return {
+    points: read,
+    reached: read.every(point => point.reached),
+    fixes,
+    blockers,
+    evidence,
+    // An entry outside the format is left out: the pictures are an addition to the verdict, which stands without them.
+    pictures: Array.isArray(pictures)
+      ? pictures.flatMap((picture): JudgePicture[] => isRecord(picture) && typeof picture['path'] === 'string'
+        && typeof picture['shows'] === 'string' && picture['path'].trim().length > 0
+        ? [{ path: picture['path'].trim(), shows: picture['shows'].trim().replaceAll(/\s+/g, ' ') }]
+        : [])
+      : [],
+  }
 }
 
 const TRUNCATION_NOTICE = '\n… [truncated]'
@@ -721,14 +845,21 @@ const READING = new RegExp(
   `(?:Hand-in from (${QUOTED}), reviewed by a critic\\.|${FOLLOWS_LEAD} (${QUOTED})\\.)[^]*?\\n\\n(${READING_LEAD}(${WHOLE_REACHED}|${WHOLE_SHORT})\\.[^]*?)(?:\\n\\n${ACCOUNT_LEAD}|$)`,
 )
 
+/** First words of the message an agent nobody hired reads when a critic's verdict keeps it at work at the end of a turn. */
+const AT_END_LEAD = 'Your last reply would have ended your work on your task. Before it did, a critic judged your result as it stands against your task, going by that reply. Your work goes on from what the critic found.'
+
+/** What a judgement of a hirer's whole result followed when it was made as the hirer would have ended its own work. */
+const AFTER_END = 'an end of the work'
+
 /** A judgement of a hirer's whole result that the hirer asked for with the review tool, as that tool returned it. */
 const ASKED = new RegExp(`^(${READING_LEAD}(${WHOLE_REACHED}|${WHOLE_SHORT})\\.[^]*)$`)
 
 /** One earlier judgement of a hirer's whole result, as that hirer's conversation holds it. */
 interface Reading {
   /**
-   * The hired agents whose accepted hand-ins the judgement followed, each quoted as its message names it.
-   * Undefined for a judgement the hirer asked for itself.
+   * The hired agents whose accepted hand-ins the judgement followed, each quoted as its message names it, or
+   * {@link AFTER_END} for one made when the hirer would have ended its own work. Undefined for a judgement the
+   * hirer asked for itself.
    */
   readonly after: string | undefined
   readonly reached: boolean
@@ -738,7 +869,8 @@ interface Reading {
 
 /**
  * Read the earlier judgements of a hirer's whole result from its model-visible conversation, oldest first: from the
- * messages of hired agents, and from the results of the review tool when the hirer asked for one itself. One
+ * messages of hired agents, from the results of the review tool when the hirer asked for one itself, and from the
+ * messages that kept the hirer at work at the end of a turn. One
  * judgement that several messages carry is read once, after all of the work they report. A judgement that a
  * compaction replaced is no longer among them.
  */
@@ -752,7 +884,14 @@ function readReadings(hirer: Agent): Reading[] {
       if (asked !== null) readings.set(asked[1]!, { after: undefined, text: asked[1]!, reached: asked[2] === WHOLE_REACHED })
       continue
     }
-    if (message.role !== 'user' || message.source.kind !== 'agent-message') continue
+    if (message.role !== 'user') continue
+    if (message.source.kind === 'hire-end') {
+      const ended = whole.startsWith(`${AT_END_LEAD}\n\n`) ? ASKED.exec(whole.slice(AT_END_LEAD.length + 2)) : null
+      // oxlint-disable-next-line typescript/no-non-null-assertion -- a match fills the judgement group
+      if (ended !== null) readings.set(ended[1]!, { after: AFTER_END, text: ended[1]!, reached: ended[2] === WHOLE_REACHED })
+      continue
+    }
+    if (message.source.kind !== 'agent-message') continue
     const match = READING.exec(whole)
     if (match === null) continue
     // oxlint-disable-next-line typescript/no-non-null-assertion -- a match fills one of the two name groups and the judgement
@@ -811,14 +950,31 @@ function account(hand: HandIn): string {
 interface Look {
   readonly summary: string
   readonly evidence: readonly string[]
+  /**
+   * True when the agent did not ask for the look: `summary` is the reply its work would have ended with, and
+   * `evidence` is empty.
+   */
+  readonly ended?: boolean
 }
 
-/** What `who` says about a result it asked to have looked at, as critics read it. */
+/** What `who` says about a result that is looked at, as critics read it. */
 function lookAccount(who: string, look: Look): string {
+  if (look.ended === true) return `The reply ${who} ended its work with:\n${look.summary}`
   return [
     `What ${who} says about the result as it stands:\n${look.summary}`,
     `Where it says the result can be seen:\n${bullets(look.evidence)}`,
   ].join('\n\n')
+}
+
+/** The text of an agent's last reply that has any; a fixed sentence where it has written none. */
+function closingWords(agent: Agent): string {
+  let last = ''
+  for (const message of agent.session.deriveMessages()) {
+    if (message.role !== 'assistant') continue
+    const text = message.content.map(block => block.type === 'text' ? block.text : '').join('').trim()
+    if (text.length > 0) last = text
+  }
+  return last.length > 0 ? last : 'The agent ended its work without a closing reply.'
 }
 
 /** How a critic that has no earlier points to go by arrives at its own. */
@@ -842,6 +998,40 @@ function steps(points: string, look: string): string {
 /** How a critic of an agent's own work that has earlier points to go by arrives at its own. */
 const POINTS_KEPT = 'Your points are those of the newest earlier review: judge by the same ones, so that the worker is not sent after something different each round. Change them only where they leave out something the goal cannot do without, or ask for something the task does not.'
 
+/** Keep the end of a text within a bound, marking where the start was left out. */
+function boundEnd(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text
+  const notice = '… [earlier part left out]\n'
+  return maxChars <= notice.length ? text.slice(-maxChars) : `${notice}${text.slice(notice.length - maxChars)}`
+}
+
+/** What the user said after seeing the result, as every critic reads it; nothing when the user said nothing. */
+function saidSection(config: ResolvedConfig, said: string | undefined): string[] {
+  return said === undefined ? [] : [`What the user said after seeing the result, word for word:\n${boundEnd(said, config.maxHandoffChars)}`]
+}
+
+/**
+ * The pictures an earlier critic kept of the same work, with the request to set the result beside them.
+ * @param which - Which earlier review kept them, as it reads after "kept by".
+ * @param before - The folder and what each picture in it shows.
+ * @returns The paragraph a critic reads; nothing when no earlier critic kept pictures.
+ */
+function beforeSection(which: string, before: PictureFolder | undefined): string[] {
+  if (before === undefined) return []
+  return [[
+    `Pictures and files of this work from before, kept by ${which} in \`${before.dir}/\`:`,
+    ...before.pictures.map(picture => `- ${picture.file}: ${picture.shows}`),
+    'Take the same pictures, or make the same files, of the result as it is now and open old and new together, pair by pair. For each point they show something of, say in what you found what differs from before, and whether it is better, the same or worse.',
+  ].join('\n')]
+}
+
+/** The newest of the earlier reviews of one agent's work that kept pictures. */
+function picturesOf(past: readonly Past[]): string[] {
+  const newest = past.findLast(({ pictures }) => pictures !== undefined)
+  if (newest === undefined) return []
+  return beforeSection(`the ${newest === past.at(-1) ? 'review before this one' : 'newest earlier review that kept any'} (goal ${outcomeOf(newest.verdict.reached)})`, newest.pictures)
+}
+
 /** The earlier reviews of one agent's work as a critic reads them, oldest first. */
 function earlierReviews(config: ResolvedConfig, past: readonly Past[]): string {
   if (past.length === 0) return 'This is the first review of this work.'
@@ -858,14 +1048,28 @@ function earlierReviews(config: ResolvedConfig, past: readonly Past[]): string {
   ].join('\n\n'), config.maxHandoffChars)
 }
 
-/** The complete task for the fresh critic that looks at one agent's own work as it stands, when that agent asks. */
-function lookPrompt(config: ResolvedConfig, worker: string, brief: Brief, look: Look, past: readonly Past[]): string {
+/**
+ * The complete task for the fresh critic that looks at one agent's own work as it stands, when that agent asks.
+ * `said` is what the user said after seeing the result, when the deployment keeps that.
+ */
+function lookPrompt(
+  config: ResolvedConfig,
+  worker: string,
+  brief: Brief,
+  look: Look,
+  past: readonly Past[],
+  said: string | undefined,
+): string {
   return [
-    `You are the critic of work that agent ${JSON.stringify(worker)} is still doing. It asked for this look itself, while the work is under way, so that faults are found before more is built on them. You judge and report. Change no file of the work: fixing is the worker's job, and your fixes go back to that same worker, which goes on working.`,
+    look.ended === true
+      ? `You are the critic of work that agent ${JSON.stringify(worker)} has just ended with the reply below. Nobody has judged that work yet. You judge and report. Change no file of the work: fixing is the worker's job. Where you find the goal not reached, your fixes go back to that same worker, which then goes on working.`
+      : `You are the critic of work that agent ${JSON.stringify(worker)} is still doing. It asked for this look itself, while the work is under way, so that faults are found before more is built on them. You judge and report. Change no file of the work: fixing is the worker's job, and your fixes go back to that same worker, which goes on working.`,
     `The worker's task, word for word as it received it:\n${bound(brief.task, config.maxHandoffChars)}`,
     ...brief.later.length === 0 ? [] : [bound(`Later messages to the worker from the same sender, newest first. Where one changes the task, the change counts:\n${brief.later.toReversed().join('\n\n')}`, config.maxHandoffChars)],
+    ...saidSection(config, said),
     bound(lookAccount('the worker', look), config.maxHandoffChars),
     earlierReviews(config, past),
+    ...picturesOf(past),
     steps(
       past.length === 0 ? POINTS_NEW : POINTS_KEPT,
       'Then look at the result itself as it stands now and judge each point from what you see, not from the worker\'s account. A point the work has not come to yet is not reached: say that in what you found.',
@@ -875,7 +1079,10 @@ function lookPrompt(config: ResolvedConfig, worker: string, brief: Brief, look: 
   ].join('\n\n')
 }
 
-/** The complete task for the fresh critic of one hand-in. */
+/**
+ * The complete task for the fresh critic of one hand-in. `said` is what the user said after seeing the result,
+ * when the deployment keeps that.
+ */
 function criticPrompt(
   config: ResolvedConfig,
   review: ResolvedReview,
@@ -883,6 +1090,7 @@ function criticPrompt(
   brief: Brief,
   hand: HandIn,
   past: readonly Past[],
+  said: string | undefined,
 ): string {
   const round = roundsOf(past) + 1
   const last = round >= review.maxRounds
@@ -891,9 +1099,11 @@ function criticPrompt(
     `You are the critic of work that agent ${JSON.stringify(worker)} has handed in. You judge and report. Change no file of the work: fixing is the worker's job, and your fixes go back to that same worker, which still has everything it did in front of it.`,
     `The worker's task, word for word as it received it from the agent that hired it:\n${bound(brief.task, config.maxHandoffChars)}`,
     ...brief.later.length === 0 ? [] : [bound(`Later messages from that agent to the worker, newest first. Where one changes the task, the change counts:\n${brief.later.toReversed().join('\n\n')}`, config.maxHandoffChars)],
+    ...saidSection(config, said),
     bound(account(hand), config.maxHandoffChars),
     `This is review round ${round} of ${review.maxRounds} for this worker.`,
     earlier,
+    ...picturesOf(past),
     steps(
       past.length === 0 ? POINTS_NEW : POINTS_KEPT,
       'Then look at the result itself and judge each point from what you see, not from the worker\'s account.',
@@ -906,6 +1116,8 @@ function criticPrompt(
 /**
  * The complete task for the fresh critic that judges a hirer's whole result: after the `accepted` hand-ins, on what
  * the hirer `asked` with the review tool, or both. `busy` names the agents the hirer hired that are still at work.
+ * `said` is what the user said after seeing the result, and `before` the pictures the newest earlier judgement of
+ * this whole result kept, when the deployment keeps either.
  */
 function teamPrompt(
   config: ResolvedConfig,
@@ -915,6 +1127,8 @@ function teamPrompt(
   asked: Look | undefined,
   busy: readonly string[],
   earlier: readonly Reading[],
+  said: string | undefined,
+  before: PictureFolder | undefined,
 ): string {
   const newest = earlier.at(-1)
   const single = accepted.length === 1
@@ -931,8 +1145,11 @@ function teamPrompt(
     `You are the judge of the whole result that agent ${JSON.stringify(hirer)} answers for. That agent has split its task among agents it hired, and you judge what they have produced together, as it stands now. You judge and report. Change no file.`,
     `The task ${JSON.stringify(hirer)} answers for, word for word as it received it:\n${bound(own.task, config.maxHandoffChars)}`,
     ...own.later.length === 0 ? [] : [bound(`Later messages to ${JSON.stringify(hirer)} from the same sender, newest first. Where one changes the task, the change counts:\n${own.later.toReversed().join('\n\n')}`, config.maxHandoffChars)],
+    ...saidSection(config, said),
     ...asked === undefined ? [] : [
-      `${JSON.stringify(hirer)} asked for this judgement itself, while the work is under way.`,
+      asked.ended === true
+        ? `${JSON.stringify(hirer)} has just ended its work on the task with the reply below, and nobody has judged the whole result as it now stands. Where you find the goal not reached, it goes on working from your report.`
+        : `${JSON.stringify(hirer)} asked for this judgement itself, while the work is under way.`,
       bound(lookAccount(JSON.stringify(hirer), asked), config.maxHandoffChars),
     ],
     ...followed,
@@ -942,6 +1159,7 @@ function teamPrompt(
       `The newest of them, as ${JSON.stringify(hirer)} read it:\n${newest.text}`,
       'Look again yourself and do not copy an earlier judgement. Where a point came closer to the goal since then or moved away from it, say so in what you found.',
     ].join('\n\n'), config.maxHandoffChars)],
+    ...beforeSection('the newest earlier judgement of this whole result that kept any', before),
     steps(
       newest === undefined
         ? POINTS_NEW
@@ -964,6 +1182,8 @@ type Whole =
     readonly kind: 'judged'
     /** The paragraph the hirer reads: the verdict, or why there is none. */
     readonly text: string
+    /** Whether the critic found the goal reached; undefined where there is no verdict. */
+    readonly reached: boolean | undefined
   }
   | {
     /**
@@ -975,8 +1195,8 @@ type Whole =
     readonly notes: readonly string[]
   }
 
-function judged(text: string): Whole {
-  return { kind: 'judged', text }
+function judged(text: string, reached?: boolean): Whole {
+  return { kind: 'judged', text, reached }
 }
 
 /**
@@ -1287,6 +1507,36 @@ interface Judging {
   /** One place per piece of accepted work, and per request of the hirer itself, that no judgement follows yet. */
   readonly waiting: Map<object, Cause>
   flight: Flight | undefined
+}
+
+/** What the clone tool takes. */
+interface CloneArgs {
+  readonly task: string
+  readonly name?: string | undefined
+}
+
+/** What the clone tool returns. */
+interface Cloned {
+  /** The name other agents write to the copy by. */
+  readonly name: string
+  /** The copy's final reply. */
+  readonly reply: string
+}
+
+function presentClone(args: CloneArgs): ToolCallView {
+  return { card: 'generic', title: 'clone', rawInput: args.task }
+}
+
+/**
+ * The message a copy starts with. It follows the copied conversation, so it says whose conversation that was
+ * and that only the task below is the copy's.
+ */
+function clonePrompt(task: string): string {
+  return [
+    'You are a copy of the agent whose conversation stands above. That agent started you with the task below and goes on with its own work, so everything above is yours to draw on, and the work it describes is not yours to do: do the task below and nothing else.',
+    'You have the same tools as that agent. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.',
+    `Your task:\n${task}`,
+  ].join('\n\n')
 }
 
 /** What both forms of the hiring tool take. */
@@ -1652,14 +1902,14 @@ export function apply(ctx: Context, config: Config): void {
     const hire = resolved.goalLists
       ? defineTool({
         name: resolved.hireToolName,
-        description: description('The work you hire for is a list of goals, reached one at a time and in order. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. '
+        description: description('The work you hire for is a list of goals, reached one at a time and in order. Parts of your work that can be made side by side are not one list: hire for each of them separately. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. '
           + 'The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.\n\n'),
         parameters: {
           ...who,
           task: {
             type: 'string',
             required: true,
-            description: 'What the work is for, and what every agent that works on it must know: what exists already, what is fixed, what to read or look at, which files are its own and which belong to others. The agent of each goal is given it whole.',
+            description: 'What the work is for, and what every agent that works on it must know: the result it answers for, what exists already, what is fixed, what to read or look at, where it writes and what belongs to others. The agent of each goal is given it whole.',
           },
           goals: {
             type: 'array',
@@ -1682,7 +1932,7 @@ export function apply(ctx: Context, config: Config): void {
           task: {
             type: 'string',
             required: true,
-            description: 'The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, which files are its own and which belong to others. How to reach the goal is the agent\'s to decide.',
+            description: 'The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, where it writes and what belongs to others. How to reach the goal is the agent\'s to decide.',
           },
         },
         output,
@@ -1756,6 +2006,88 @@ export function apply(ctx: Context, config: Config): void {
     })
   }
 
+  const { clone } = resolved
+  if (clone !== undefined) {
+    const cloneTool = defineTool({
+      name: clone.toolName,
+      description: 'Start a copy of yourself and give it one task. The copy begins with your whole conversation up to this message, so it knows everything you have read, been told and decided, and it has your tools: its task can be short and can refer to what you already know. '
+        + 'It does that task only, on its own, and this call returns its final reply when it has finished. '
+        + 'Use it to do independent parts of your own work at the same time: several calls in one message run side by side, and you go on when all of them have returned. '
+        + 'A copy sees nothing you do after this message, and you see nothing of its work but its reply and what it wrote to disk, so give each copy a part that does not need the others\' results and a place of its own to write.',
+      parameters: {
+        task: {
+          type: 'string',
+          required: true,
+          description: 'The one part of your work this copy is to finish: the result it answers for, where it writes, and what belongs to you or to other copies. What your conversation already holds need not be repeated.',
+        },
+        name: {
+          type: 'string',
+          description: 'Short name other agents write to this copy by: 1 to 32 lower-case letters, digits or hyphens, starting with a letter, unique among the agents you started.',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string', required: true },
+            reply: { type: 'string', required: true },
+          },
+        },
+        render: (_args: CloneArgs, value: Cloned): ContentBlock[] => [{ type: 'text', text: `Your copy ${JSON.stringify(value.name)} finished. Its reply:\n\n${value.reply}` }],
+      },
+      isConcurrencySafe: () => true,
+      async execute(args, exec): Promise<Cloned> {
+        const original = exec.agent
+        if (original === undefined) {
+          throw new ToolContextUnavailableError(`${clone.toolName} requires a calling agent (exec.agent was undefined)`)
+        }
+        const task = args.task.trim()
+        if (task.length === 0) throw new ToolArgsError(['task must be a non-empty string'])
+        const provider = ctx.subagents.getProvider(clone.subagentProvider)
+        if (provider === undefined) {
+          throw new HireError(`subagent provider "${clone.subagentProvider}" is not registered`, 'HIRE_PROVIDER_UNAVAILABLE')
+        }
+        if (!provider.inheritsParentContext) {
+          throw new HireError(`subagent provider "${clone.subagentProvider}" starts fresh agents; a copy needs one that passes its parent's conversation on`, 'HIRE_PROVIDER_UNSUPPORTED')
+        }
+        const maxDepth = ctx.subagents.resolveMaxDepth()
+        const activation = await startWhenSlotFree({ label: 'Your copy', signal: exec.signal }, () => ctx.subagents.startActivation({
+          provider: clone.subagentProvider,
+          label: hireLabel('copy', task),
+          ...args.name === undefined ? {} : { name: args.name },
+          delivery: 'caller',
+          signal: exec.signal,
+          prompt: [{ type: 'text', text: clonePrompt(task) }],
+          parent: original,
+          ...maxDepth === undefined ? {} : { maxDepth },
+        }))
+        // A started copy no longer follows the start signal: the caller's cancellation ends the wait here
+        // and the disposal below stops the copy.
+        try {
+          const result = await orAborted(activation.result, exec.signal)
+          const reply = result.output.map(block => block.type === 'text' ? block.text : '').join('').trim()
+          if (result.stopReason !== 'completed') {
+            throw new HireError(
+              `Your copy ${JSON.stringify(activation.name)} ended without finishing its task (${result.stopReason}${result.diagnostic === undefined ? '' : `: ${result.diagnostic}`}). What it wrote to disk is still there; look at it before you give the task out again.${reply.length === 0 ? '' : `\n\nIts last words:\n${bound(reply, resolved.maxResultChars)}`}`,
+              'HIRE_CLONE_UNFINISHED',
+            )
+          }
+          return {
+            name: activation.name,
+            reply: reply.length === 0 ? 'It gave no reply. Look at what it wrote to disk.' : bound(reply, resolved.maxResultChars),
+          }
+        } finally {
+          await activation.dispose()
+        }
+      },
+      presentCall: presentClone,
+      presentResult,
+    })
+    registered.set(cloneTool.name, cloneTool)
+    ctx.tools.register(cloneTool)
+  }
+
   if (resolved.withholdReview) ctx.tools.restrict({ deny: [resolved.reviewToolName, resolved.handInToolName] })
 
   const review = resolved.review
@@ -1771,7 +2103,7 @@ export function apply(ctx: Context, config: Config): void {
       signal: request.signal,
       prompt: [{ type: 'text', text: prompt }],
       parent,
-      outputSchema: VERDICT_SCHEMA,
+      outputSchema: verdictSchema(review.pictures?.keep),
       agentPreset: review.agentPreset,
       ...review.route === undefined ? {} : { agentOptions: review.route },
       ...maxDepth === undefined ? {} : { maxDepth },
@@ -1786,6 +2118,51 @@ export function apply(ctx: Context, config: Config): void {
       return readVerdict(result.structured) ?? `${request.label} returned a verdict outside the report format.`
     } finally {
       await activation.dispose()
+    }
+  }
+
+  /** What the user said after seeing the result, as the deployment's file holds it now; undefined when it holds nothing. */
+  const userSaid = async (): Promise<string | undefined> => {
+    if (review.userNotes === undefined) return undefined
+    let text: string
+    try {
+      text = await readFile(review.userNotes, 'utf8')
+    } catch {
+      // The file does not exist until the user's words on a result have been written to it.
+      return undefined
+    }
+    const trimmed = text.trim()
+    return trimmed.length === 0 ? undefined : trimmed
+  }
+
+  /** How many judgements of each hirer's whole result there were, and the newest picture folder of them. */
+  const wholeShown = new WeakMap<Agent, { count: number; newest: PictureFolder | undefined }>()
+  /** How many critics have given a verdict on each agent's own work; a review's picture folder carries that number. */
+  const ownReviews = new WeakMap<Agent, number>()
+
+  /** The picture folder of the next review of `agent`'s own work, under the agent's name. */
+  const ownPlace = (agent: Agent, self: string, reached: boolean): string => {
+    const count = (ownReviews.get(agent) ?? 0) + 1
+    ownReviews.set(agent, count)
+    return `${self}/${count}-${reached ? 'reached' : 'open'}`
+  }
+
+  /**
+   * Keep the pictures a critic named with its verdict in the folder `place` under the deployment's picture
+   * folder. A copy that fails is logged and leaves the verdict as it is.
+   * @returns the folder and what each kept picture shows; undefined when none was kept.
+   */
+  const keepPictures = async (place: string, verdict: Verdict): Promise<PictureFolder | undefined> => {
+    const keeping = review.pictures
+    if (keeping === undefined || verdict.pictures.length === 0) return undefined
+    const dir = join(keeping.dir, ...place.split('/').map(part => part.replaceAll(/[^a-z0-9-]/gi, '_')))
+    try {
+      const { keep, maxBytes } = keeping
+      const stored = await storePictures({ from: process.cwd(), to: dir, pictures: verdict.pictures, keep, maxBytes })
+      return stored.kept.length === 0 ? undefined : { dir, pictures: stored.kept }
+    } catch (error: unknown) {
+      ctx.logger.warn(`tool-hire: the pictures of a review could not be kept in ${dir}: ${thrownText(error)}`)
+      return undefined
     }
   }
 
@@ -1924,13 +2301,20 @@ export function apply(ctx: Context, config: Config): void {
     const followed = new Set(causes.flatMap(cause => cause.kind === 'accepted' ? [cause.from] : []))
     const working = atWorkUnder(lead, followed)
     const label = `judgement of the whole result of ${hirer}`
-    const verdict = await runCritic(parent, { label, signal }, teamPrompt(resolved, hirer, own, accepted, asked, working, earlier))
+    const shown = wholeShown.get(lead)
+    const prompt = teamPrompt(resolved, hirer, own, accepted, asked, working, earlier, await userSaid(), shown?.newest)
+    const verdict = await runCritic(parent, { label, signal }, prompt)
     if (typeof verdict === 'string') return judged(notJudged(verdict))
+    const count = (shown?.count ?? 0) + 1
+    const kept = await keepPictures(`${hirer}/whole-${count}-${verdict.reached ? 'reached' : 'open'}`, verdict)
+    wholeShown.set(lead, { count, newest: kept ?? shown?.newest })
     const ends = verdict.reached && asked === undefined && atWorkUnder(lead, followed).length === 0
     const end = ends ? await endGoal(parent, lead, hirer, verdict, signal) : undefined
     if (typeof end === 'object') return end
     const workers = accepted.map(({ worker }) => worker)
-    const after = accepted.length === 0 ? undefined : workers.map(worker => JSON.stringify(worker)).join(', ')
+    let after: string | undefined
+    if (accepted.length > 0) after = workers.map(worker => JSON.stringify(worker)).join(', ')
+    else if (asked?.ended === true) after = AFTER_END
     const handsIn = lead.session.header.origin === 'subagent' && ctx.tools.get(resolved.handInToolName, lead) !== undefined
     return judged(teamJudgement(verdict, [
       ...accepted.length < 2 ? [] : [
@@ -1943,7 +2327,7 @@ export function apply(ctx: Context, config: Config): void {
         `Judgements of your whole result so far, oldest first: ${series([...earlier, { after, reached: verdict.reached }])}.`,
       ],
       ...end === undefined ? [] : [end],
-    ], handsIn ? resolved.handInToolName : undefined))
+    ], handsIn ? resolved.handInToolName : undefined), verdict.reached)
   }
 
   /**
@@ -1988,7 +2372,7 @@ export function apply(ctx: Context, config: Config): void {
     const work = lead === undefined ? undefined : ctx.bail('hire/goal', lead, worker.id)
     const step = work?.step
     const round = used + 1
-    const prompt = criticPrompt(resolved, review, names.self, brief, hand, past)
+    const prompt = criticPrompt(resolved, review, names.self, brief, hand, past, await userSaid())
     const label = `review of ${names.self}, round ${round}`
     let outcome = await runCritic(worker, { label, signal }, prompt)
     if (typeof outcome === 'string') {
@@ -2010,7 +2394,8 @@ export function apply(ctx: Context, config: Config): void {
       outcome = second
     }
     const verdict = outcome
-    reviewed.set(worker, [...past, { verdict, early: false }])
+    const pictures = await keepPictures(ownPlace(worker, names.self, verdict.reached), verdict)
+    reviewed.set(worker, [...past, { verdict, early: false, pictures }])
     const accepted = verdict.reached
     if (!accepted && round < review.maxRounds) {
       const undelivered = verdict.blockers.length === 0
@@ -2079,25 +2464,28 @@ export function apply(ctx: Context, config: Config): void {
    * result, judged in turn with the judgements that follow accepted hand-ins. For any other agent it is its own
    * work: the verdict is kept for the critics of its later hand-ins and uses no review round. Nobody else is told.
    */
-  const look = async (caller: Agent, asked: Look, signal: AbortSignal): Promise<ReviewResult> => {
+  const look = async (caller: Agent, asked: Look, signal: AbortSignal): Promise<Looked> => {
     requireProvider(ctx, resolved, { route: review.route !== undefined, outputSchema: true })
     const { self } = ctx.subagents.namesOf(caller)
     if (ctx.bail('hire/busy', caller.id) !== undefined) {
       const whole = await orNotJudged(signal, () => judgeQueued(caller, caller, self, { kind: 'asked', look: asked }, signal))
       /* v8 ignore next -- a judgement its hirer asked for ends no goal, so its outcome is the hirer's paragraph. */
-      if (whole.kind === 'ended') return { report: whole.notes.join(' ') }
-      return { report: bound(whole.text, resolved.maxResultChars) }
+      if (whole.kind === 'ended') return { report: whole.notes.join(' '), reached: true }
+      return { report: bound(whole.text, resolved.maxResultChars), reached: whole.reached }
     }
     const brief = readOwnTask(caller)
     if (brief === undefined) {
       throw new HireError(`${resolved.reviewToolName} found no task in your conversation, so a critic has nothing to judge your work against.`, 'HIRE_NO_TASK')
     }
     const past = reviewed.get(caller) ?? []
-    const outcome = await runCritic(caller, { label: `look at the work of ${self}`, signal }, lookPrompt(resolved, self, brief, asked, past))
-    if (typeof outcome === 'string') return { report: `Your work was not looked at: no critic produced a verdict.\n${outcome}` }
-    reviewed.set(caller, [...past, { verdict: outcome, early: true }])
+    const prompt = lookPrompt(resolved, self, brief, asked, past, await userSaid())
+    const outcome = await runCritic(caller, { label: `look at the work of ${self}`, signal }, prompt)
+    if (typeof outcome === 'string') return { report: `Your work was not looked at: no critic produced a verdict.\n${outcome}`, reached: undefined }
+    const pictures = await keepPictures(ownPlace(caller, self, outcome.reached), outcome)
+    reviewed.set(caller, [...past, { verdict: outcome, early: true, pictures }])
     const handsIn = review.handIn && ctx.subagents.namesOf(caller).parent !== undefined
     return {
+      reached: outcome.reached,
       report: bound([
         `A critic looked at your work as it stands: it ${outcome.reached ? 'reaches the goal of your task' : 'does not reach the goal of your task yet'}.`,
         pointLines('the critic', outcome),
@@ -2163,13 +2551,49 @@ export function apply(ctx: Context, config: Config): void {
       }
       const summary = args.summary.trim()
       if (summary.length === 0) throw new ToolArgsError(['summary must be a non-empty string'])
-      return oneAtATime(caller, () => look(caller, { summary, evidence: args.evidence }, exec.signal))
+      return oneAtATime(caller, async () => ({ report: (await look(caller, { summary, evidence: args.evidence }, exec.signal)).report }))
     },
     presentCall: presentReview,
     presentResult,
   })
   registered.set(reviewTool.name, reviewTool)
   ctx.tools.register(reviewTool)
+
+  if (review.atEnd > 0) {
+    /**
+     * For each agent nobody hired: how many later messages of its user it held when a judgement last kept it at
+     * work, and how many judgements have kept it at work since its user last wrote.
+     */
+    const kept = new WeakMap<Agent, { readonly asked: number; readonly times: number }>()
+    // The turn end of an agent nobody hired is where its work ends for its user, and nobody reviews it before that.
+    ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
+      if (agent.session.header.origin === 'subagent' || !serves(agent) || reviewing.has(agent)) return
+      const own = readOwnTask(agent)
+      if (own === undefined || ctx.subagents.capacityOf(agent).running > 0) return
+      const asked = own.later.length
+      const before = kept.get(agent)
+      const times = before?.asked === asked ? before.times : 0
+      if (times >= review.atEnd) return
+      let looked: Looked
+      try {
+        looked = await oneAtATime(agent, () => look(agent, { summary: closingWords(agent), evidence: [], ended: true }, signal))
+      } catch (error: unknown) {
+        if (signal.aborted) throw error
+        ctx.logger.warn(`tool-hire: the result of ${ctx.subagents.namesOf(agent).self} was not judged at the end of its turn: ${thrownText(error)}`)
+        return
+      }
+      if (looked.reached === undefined) {
+        ctx.logger.warn(`tool-hire: no critic gave a verdict on the result of ${ctx.subagents.namesOf(agent).self} at the end of its turn`)
+        return
+      }
+      if (looked.reached) return
+      kept.set(agent, { asked, times: times + 1 })
+      agent.steer(createUserMessage({
+        content: [{ type: 'text', text: `${AT_END_LEAD}\n\n${looked.report}` }],
+        source: { kind: 'hire-end', form: 'notice', summary: 'result judged not reached at the end of a turn' },
+      }))
+    })
+  }
   if (!review.handIn) return
 
   const handInTool = defineTool({

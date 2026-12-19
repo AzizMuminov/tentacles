@@ -5165,10 +5165,17 @@ export interface Config {
 - `source`: [`packages/subagent/subagent-fork-in-process/src/index.ts`](../packages/subagent/subagent-fork-in-process/src/index.ts)
 
 ```ts config-catalog
-/** Config: the registry name to register the provider under. */
+/** Config: the registry name to register the provider under and where the inherited history ends. */
 export interface Config {
   /** Provider name on `ctx.subagents` (default `fork`). */
   providerName: string
+  /**
+   * Where the inherited history ends (default `turn`). `turn`: at the parent's last completed turn,
+   * so a parent still inside its first turn passes nothing on. `step`: before the parent's in-flight
+   * assistant message, so a child started from a tool call inherits everything the parent's model
+   * had been sent when it wrote that message.
+   */
+  cut?: 'turn' | 'step'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-fork-in-process -->
@@ -5855,6 +5862,8 @@ export interface Config {
   slotWaitMs?: number
   /** Longest wait for a live-agent slot before one start fails, in milliseconds (default 120000). */
   maxSlotWaitMs?: number
+  /** Copies of the calling agent; the clone tool is registered when it is set. */
+  clone?: CloneConfig
 }
 
 /** One role the calling agent may hire. */
@@ -5908,6 +5917,45 @@ export interface ReviewConfig {
    * (default false).
    */
   renewRounds?: boolean
+  /**
+   * How many times a critic's verdict keeps an agent nobody hired at work when it would end a turn (default 0:
+   * never). Such an agent's turn end is where its work ends for its user, and nobody reviews it. With a count,
+   * each time the agent would end a turn while no agent it hired is at work, a critic first judges its result as
+   * it stands against its task, as the review tool does, from the agent's closing words. On "not reached" the
+   * agent reads that judgement in the same turn and goes on working; on "reached", or where no critic gives a
+   * verdict, the turn ends. The count starts again when the agent's user writes to it.
+   */
+  atEnd?: number
+  /**
+   * Absolute folder in which the pictures critics take of a result, and other files they make that show it, are
+   * kept. With it, every critic may name such files, at most `picturesKeep`; they are copied to a folder of their
+   * own per review, and the next critic of the same work is pointed to them to set the result beside. A critic
+   * that names none is asked nothing more. A relative path a critic names is read from the process's working
+   * directory; a picture is kept from any path, every other file only from inside that directory. Unset: no file
+   * is asked for or kept.
+   */
+  picturesDir?: string
+  /** Most files kept of one review (default 6). Needs `picturesDir`. */
+  picturesKeep?: number
+  /** Largest file kept, in bytes (default 4194304). Needs `picturesDir`. */
+  picturesMaxBytes?: number
+  /**
+   * Absolute path of a file holding what the user said after seeing the result. Every critic reads it as it
+   * stands when the critic starts, the end of it when it is longer than `maxHandoffChars`. Unset, or while the
+   * file does not exist: critics are given no such words.
+   */
+  userNotes?: string
+}
+
+/** How an agent starts a copy of itself. */
+export interface CloneConfig {
+  /**
+   * Subagent provider that starts a child with its parent's conversation up to the calling message, in the
+   * parent's preset and model. A provider that starts fresh agents is refused at the first call.
+   */
+  subagentProvider: string
+  /** Model-facing name of the tool (default `clone`). */
+  toolName?: string
 }
 
 /** One model that agents in a role run on, with its share of that role's hires. */
@@ -5986,6 +6034,176 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-lsp -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-planned-teams -->
+<a id="deepseek-aidsh-tool-planned-teams"></a>
+
+## `@deepseek-ai/dsh-tool-planned-teams`
+
+- `inject`: `tools` · `subagents` · `workingDirectory` · `goals` · `shell`
+- `source`: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /** Subagent provider every agent is started through. Default `spawn`. */
+  subagentProvider?: string
+  /** Plan folder, relative to the planner's working directory or absolute. Default `plan`. */
+  planDir?: string
+  /** The planner: the agent nobody hired, and every planner called back when goal lists end. */
+  planner: RoleConfig
+  /** Managers: one per plan goal, and one per hired team. */
+  manager: RoleConfig
+  /** Workers a manager or a worker hires. */
+  worker: RoleConfig
+  /** Judges; every review starts a fresh one. */
+  judge: RoleConfig
+  /** Names of the tools this plugin registers. */
+  tools?: {
+    /** Default `submit_plan`. */
+    plan?: string
+    /** Default `hire`. */
+    hire?: string
+    /** Default `handover`. */
+    handover?: string
+  }
+  /** Name of the tool agents write to each other with; a message to the planner through it is refused. Default `send_message`. */
+  messageTool?: string
+  /** The most hired agents one hirer has at work at a time. Default 10. */
+  teamSize?: number
+  /** Reviews of one hirer's hires that run at a time. Default 2. */
+  judgeSeats?: number
+  /** Misses of one task after which the advice to hire a team is added. Default 2. */
+  missesBeforeHint?: number
+  /**
+   * Judge verdicts in a row that leave the same expected result of a task not reached, after which whoever gave the
+   * task is told as well: the hirer, who may hire in the agent's place through the hire tool's `replaces`, or a
+   * planner called back for a plan goal, whose change of the goal gives it to a new manager. The maker goes on
+   * working either way. Unset: nobody else is told, and the hire tool has no `replaces`.
+   */
+  missesBeforeWayOut?: number
+  /** Times in a row an agent that ends its turn with its task open is sent back to it. Default 2. */
+  idleNudges?: number
+  /** Managers one plan goal is given before its list counts as stopped. Default 2. */
+  goalAttempts?: number
+  /** Times a planner is called back in one run. Default 3. */
+  replans?: number
+  /** What holds a plan goal back from starting. */
+  gating?: {
+    /**
+     * Whether a goal starts only once every goal in its `needs` is reached. False starts it beside them: `needs`
+     * then decides which goals start first and whose parts a team's agents are told about, and a plan whose goals
+     * need each other in a circle is accepted. Default true.
+     */
+    needs?: boolean
+  }
+  /** The most plan goals at work at a time; further goals start as others end. Unset: no bound of its own. */
+  goalsAtWork?: number
+  /** Whether a plan without `WHOLE.md` is refused. Default false. */
+  requireWhole?: boolean
+  /**
+   * Folder, relative to the planner's working directory, that holds the accepted versions of the parts of a plan
+   * with `WHOLE.md`; no team's `part` may be it, hold it or lie in it. Default `parts`.
+   */
+  partsDir?: string
+  /** The start check of a plan whose `WHOLE.md` names a `start` command, run after each plan goal's hand-over was put in the whole. */
+  startCheck?: {
+    /** Milliseconds after which a start command that has not ended is stopped and counts as failed. Default 120000. */
+    timeoutMs?: number
+    /** The most characters shown of what the command printed; the end is kept. Default 4000. */
+    outputChars?: number
+  }
+  /** Accepted versions kept of each part, the one in the whole included; older ones are removed. Default 3. */
+  versionsKept?: number
+  /** The most characters of each text. */
+  limits?: {
+    /** `PROJECT.md`. Default 6000. */
+    projectChars?: number
+    /** One `TEAM.md`. Default 3000. */
+    teamChars?: number
+    /** One goal with its expected results. Default 4000. */
+    goalChars?: number
+    /** One note. Default 4000. */
+    noteChars?: number
+    /** What is passed on of a team's own `MATERIAL.md`. Default 6000. */
+    materialChars?: number
+    /** A hired agent's task. Default 6000. */
+    taskChars?: number
+    /** A hand-over account, and a judge's evidence. Default 4000. */
+    accountChars?: number
+    /** One finding of a check or a review, and what a judge says one of its pictures shows. Default 1000. */
+    findingChars?: number
+    /** What the user said after seeing the result, as one judge or hired agent is given it; the newest entries are kept. Default 4000. */
+    userChars?: number
+  }
+  /**
+   * The pictures judges take of a result, and other files they make that show it. With `keep` set, every judge
+   * may name such files, at most `keep`; they are copied to
+   * `results/pictures/<team>/<agent>/<review>-<reached|open>/`, and the next judge of the same agent or team is
+   * pointed to them to set the result beside. A judge that names none is asked nothing more. A picture is kept
+   * from any path, every other file only from inside the working directory. `maxBytes` is the largest file
+   * copied, default 4194304. Without `keep` no file is asked for or kept.
+   */
+  judgePictures?: {
+    /** Most files a judge may name and have kept of one review; unset, no file is asked for or kept. */
+    keep?: number
+    /** Largest file copied, in bytes. Default 4194304. */
+    maxBytes?: number
+  }
+  /**
+   * Absolute folder watched for messages from outside the run. Each `*.json` file holds `{ "to", "text" }`,
+   * where `to` is an agent's Session id or name; it is delivered as a message from the user and moved to
+   * `delivered/` or `failed/`. A file may add `"verdict": true` for words the user said after seeing the result:
+   * they are then also kept word for word in `results/USER.md` and given to every later judge and hired agent of
+   * the team named in `"about"`, or of every team for `"about": "whole"`; without `about` they are about the
+   * addressed agent's team. Unset: no folder is watched.
+   */
+  messagesDir?: string
+  /** Milliseconds between two looks into `messagesDir`. Default 2000. */
+  messagesPollMs?: number
+  /**
+   * Absolute folder of the pictures the run was given. Every judge is given the names of the pictures in it when it
+   * starts, and is asked to judge each expected result also by how the result looks beside them. Unset: judges are
+   * given no pictures.
+   */
+  pictures?: string
+  /**
+   * Whether a plan that passed its check is worked on. False ends the planner's turn after the check, with the
+   * plan folder as the only result: for reading a plan before any team starts. Default true.
+   */
+  startTeams?: boolean
+  /**
+   * Whether the plan folder holds a plan whose work was stopped part-way. True takes that plan up when the first
+   * agent is given its task, without a planner and without a model request for that agent: a goal that
+   * `results/STATUS.md` records as reached stays reached, and every other goal that is next in its list and waits
+   * for nothing gets a fresh manager. A list whose goals were all reached before is not reported to a planner
+   * again. A plan folder that fails its check, or has no such record, ends the turn with every problem named.
+   * The first agent enters no step, so its turn ends as `blocked` when every goal list has ended. Default false.
+   */
+  continuePlan?: boolean
+  /**
+   * Names of tools that other plugins offer to every agent and that no agent of this composition is shown: the
+   * planner, managers, workers, judges and the copies they make. A tool an agent's own scope registers, such as
+   * a browser tool, is not hidden by it. Default: none.
+   */
+  withhold?: string[]
+  /** Milliseconds between two tries to start an agent while the tree is at its live-agent limit. Default 5000. */
+  slotWaitMs?: number
+  /** Milliseconds after which such a start gives up. Default 120000. */
+  maxSlotWaitMs?: number
+}
+
+/** How the agents of one role are started. */
+export interface RoleConfig {
+  /** Preset the role's agents are composed from. */
+  agentPreset: string
+  /** Model provider for the role's agents; set together with `model`, or leave both out to follow the hirer's. */
+  provider?: string
+  /** Model for the role's agents; set together with `provider`. */
+  model?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-planned-teams -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-present -->
 <a id="deepseek-aidsh-tool-present"></a>
@@ -6227,6 +6445,11 @@ export interface PresetSelectionConfig {
 export interface Config {
   /** Register `interrupt_agent`. Defaults to true; false leaves the service API available. */
   interrupt?: boolean
+  /**
+   * Tell every delegated agent to send its result to its delegator with `send_message` when it finishes.
+   * Defaults to true; set false in a composition where another tool carries results.
+   */
+  finishReport?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->

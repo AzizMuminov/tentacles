@@ -57,11 +57,23 @@ function handle(line) {
       reply(request.id, { tools: [
         { name: 'visit', description: 'Visit the fixture page.', inputSchema: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'], additionalProperties: false } },
         { name: 'disconnect', description: 'Disconnect the fixture.', inputSchema: { type: 'object', properties: {} } },
+        ...mode === 'idle' || mode === 'idle-fail' ? [
+          { name: 'look', description: 'Look at the fixture page.', inputSchema: { type: 'object', properties: { holdMs: { type: 'number' } } } },
+          { name: 'shut', description: 'Close the fixture page.', inputSchema: { type: 'object', properties: {} } },
+        ] : [],
       ] })
       break
     case 'tools/call':
       record('call', { name: request.params.name, cwd: process.cwd() })
       if (request.params.name === 'disconnect') process.exit(0)
+      if (request.params.name === 'shut') {
+        reply(request.id, mode === 'idle-fail' ? { isError: true, content: [{ type: 'text', text: 'The page did not close.' }] } : { content: [{ type: 'text', text: 'Closed.' }] })
+        break
+      }
+      if (request.params.name === 'look') {
+        setTimeout(() => { reply(request.id, { content: [{ type: 'text', text: 'Looked.' }] }) }, request.params.arguments.holdMs ?? 0)
+        break
+      }
       counter += 1
       reply(request.id, { content: [{ type: 'text', text: `Visit ${counter}: ${request.params.arguments.label}` }], structuredContent: { counter, pid: process.pid } })
       break

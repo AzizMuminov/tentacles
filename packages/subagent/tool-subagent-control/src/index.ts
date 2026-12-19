@@ -25,11 +25,17 @@ export const inject = ['tools', 'subagents', 'agents', 'systemPrompt']
 export interface Config {
   /** Register `interrupt_agent`. Defaults to true; false leaves the service API available. */
   interrupt?: boolean
+  /**
+   * Tell every delegated agent to send its result to its delegator with `send_message` when it finishes.
+   * Defaults to true; set false in a composition where another tool carries results.
+   */
+  finishReport?: boolean
 }
 
 /** Loader schema for optional subagent control tools. */
 export const Config: z<Config> = z.object({
   interrupt: z.boolean().default(true),
+  finishReport: z.boolean().default(true),
 })
 
 /**
@@ -39,6 +45,7 @@ export const Config: z<Config> = z.object({
  */
 export function apply(ctx: Context, config: Config = {}): void {
   const interrupt = config.interrupt !== false
+  const finishReport = config.finishReport !== false
   registerListAgents(ctx)
   registerWaitAgent(ctx)
   const sendMessage = defineTool({
@@ -101,7 +108,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         const guidance = ['To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).']
         // Team mode coordinates results through shared tasks, so only plain delegation asks for a report.
         if (names.parent !== undefined && ctx.get('agentTeams')?.isEnabled(agent) !== true) {
-          guidance.push('When you finish, use send_message to send a self-contained result to the agent that delegated you. '
+          guidance.push((finishReport ? 'When you finish, use send_message to send a self-contained result to the agent that delegated you. ' : '')
             + 'Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn.')
         }
         guidance.push('Use list_agents({}) to find your collaborator agents and their names.')

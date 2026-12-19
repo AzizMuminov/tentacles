@@ -32,6 +32,7 @@ import Projections from '@deepseek-ai/dsh-session-projection'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { bindScopeParent } from '@deepseek-ai/dsh-scope'
 import { BrowserMcpConfig, mountSessionMcp, validateBrowserMcpConfig } from '../src/mcp.ts'
+import type { SessionMcpIdleClose } from '../src/mcp.ts'
 
 const fixture = fileURLToPath(new URL('./mcp-fixture.mjs', import.meta.url))
 const roots: string[] = []
@@ -85,7 +86,7 @@ class PresentationRuntime extends PtcRuntime {
   run(): Promise<never> { return Promise.reject(new Error('Unexpected PTC execution in a presentation test')) }
 }
 
-async function load(exclusive = false, mode?: string, toolCallTimeoutMs?: number, toolOrder?: string[], rootRegistry: 'native' | 'ptc' = 'native') {
+async function load(exclusive = false, mode?: string, toolCallTimeoutMs?: number, toolOrder?: string[], rootRegistry: 'native' | 'ptc' = 'native', idleClose?: SessionMcpIdleClose) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-browser-mcp-'))
   roots.push(root)
   const model = new FixtureModel()
@@ -96,7 +97,7 @@ async function load(exclusive = false, mode?: string, toolCallTimeoutMs?: number
     ['fs', LocalFileSystem], ['workingDirectory', WorkingDirectory],
     ['model', { inject: ['llm'], apply(ctx: Context) { ctx.effect(() => ctx.llm.registerAdapter(['fixture'], model)) } }],
     ['browser', { inject: ['browserUse', 'agents', 'tools', 'systemPrompt', 'workingDirectory'], apply(ctx: Context) {
-      mountSessionMcp(ctx, { name: 'browser-fixture', exclusive, command: process.execPath, args: [fixture, root, ...mode === undefined ? [] : [mode]], ...toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs, env: {} } })
+      mountSessionMcp(ctx, { name: 'browser-fixture', exclusive, command: process.execPath, args: [fixture, root, ...mode === undefined ? [] : [mode]], ...toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs, env: {} }, ...idleClose === undefined ? {} : { idleClose } })
     } }],
   ])
   const configPath = join(root, 'cordis.yml')
@@ -210,6 +211,122 @@ it('waits for SystemPrompt and ToolRuntime before reserving the provider', async
   await ctx.plugin(SystemPrompt)
   await Promise.all([tools, browser])
   expect(ctx.browserUse.providerName).toBe('browser-fixture')
+})
+
+describe('Session MCP idle close', () => {
+  const LOOK = 'mcp__browser-fixture__look'
+  const SHUT = 'mcp__browser-fixture__shut'
+  const idleClose = { afterMs: 60, closeTool: 'shut', openTool: 'visit' }
+  const shuts = async (root: string) => (await events(root)).filter(event => event.event === 'call' && event.name === 'shut').length
+  const call = (ctx: Context, agent: Agent, name: string, args: Record<string, unknown> = {}, callId = name) =>
+    executeToolFixture(ctx, { agent, name, arguments: args, callId: brandString<ToolCallId>(callId), signal: new AbortController().signal })
+  async function owner(mode = 'idle', config: SessionMcpIdleClose = idleClose) {
+    const loaded = await load(false, mode, undefined, undefined, 'native', config)
+    const handle = await loaded.ctx.agents.create({ sessionId: brandString<SessionId>('idle') })
+    await warm(loaded.ctx, handle.agent)
+    return { ...loaded, handle, agent: handle.agent }
+  }
+
+  it('accepts the setting for a launched browser only', () => {
+    expect(BrowserMcpConfig({ mode: 'launch', idleCloseMs: 300000 })).toMatchObject({ idleCloseMs: 300000 })
+    expect(() => BrowserMcpConfig({ mode: 'launch', idleCloseMs: 0 })).toThrow()
+  })
+
+  it('closes an unused browser, reports it on the next call once, and admits the open tool without a report', async () => {
+    const { ctx, root, agent } = await owner()
+    expect((await execute(ctx, agent)).isError).toBe(false)
+    await expect.poll(() => shuts(root)).toBe(1)
+    await vi.waitFor(async () => {
+      const refused = await call(ctx, agent, LOOK)
+      expect(refused.error?.info).toEqual({ name: 'BrowserSessionError', code: 'BROWSER_IDLE_CLOSED' })
+      expect(refused.error?.message).toBe('browser-fixture: the browser was closed after 0 seconds without use, and its page is gone. Open the page again with mcp__browser-fixture__visit.')
+    })
+    expect((await call(ctx, agent, LOOK)).isError).toBe(false)
+    await expect.poll(() => shuts(root)).toBe(2)
+    await vi.waitFor(async () => {
+      expect((await execute(ctx, agent)).content).toEqual([{ type: 'text', text: 'Visit 2: direct' }])
+      expect((await events(root)).filter(event => event.event === 'call').map(event => event.name).slice(-2)).toEqual(['shut', 'visit'])
+    })
+    expect(JSON.stringify(agent.session.snapshotEvents())).not.toContain('shut')
+  })
+
+  it('holds the close off while a call runs and schedules none after the Session closed its browser itself', async () => {
+    const { ctx, root, agent } = await owner()
+    const [slow, quick] = await Promise.all([call(ctx, agent, LOOK, { holdMs: 240 }, 'slow'), call(ctx, agent, LOOK, {}, 'quick')])
+    expect([slow.isError, quick.isError, await shuts(root)]).toEqual([false, false, 0])
+    expect((await call(ctx, agent, SHUT)).isError).toBe(false)
+    await new Promise(resolve => setTimeout(resolve, 240))
+    expect(await shuts(root)).toBe(1)
+    expect((await call(ctx, agent, LOOK)).isError).toBe(false)
+  })
+
+  it('withdraws a close when the Session uses its browser after the timer fired', async () => {
+    const { ctx, root, agent } = await owner()
+    await ctx.plugin(McpResources)
+    const issued = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const stops = [
+      ctx.on('tools/execute', (exec, next) => {
+        if (exec.name === SHUT) issued.resolve(undefined)
+        return next()
+      }, { prepend: true }),
+      ctx.on('tools/execute', async (exec, next) => {
+        if (exec.callId === brandString<ToolCallId>('held-resource')) {
+          entered.resolve(undefined)
+          await release.promise
+        }
+        return next()
+      }),
+    ]
+    try {
+      const reading = resource(ctx, agent, 'read_mcp_resource', 'browser-fixture', 'held-resource')
+      await entered.promise
+      // The visit queues behind the held read, so its timer starts only once the read is released.
+      const first = execute(ctx, agent)
+      release.resolve(undefined)
+      expect((await first).isError).toBe(false)
+      browserState(await reading)
+      const held = Promise.withResolvers<undefined>()
+      const again = Promise.withResolvers<undefined>()
+      stops.push(ctx.on('tools/execute', async (exec, next) => {
+        if (exec.callId === brandString<ToolCallId>('second-resource')) {
+          held.resolve(undefined)
+          await again.promise
+        }
+        return next()
+      }))
+      const second = resource(ctx, agent, 'read_mcp_resource', 'browser-fixture', 'second-resource')
+      await held.promise
+      await issued.promise
+      const visiting = execute(ctx, agent)
+      again.resolve(undefined)
+      browserState(await second)
+      expect((await visiting).isError).toBe(false)
+      expect(await shuts(root)).toBe(0)
+    } finally {
+      release.resolve(undefined)
+      for (const stop of stops) stop()
+    }
+  })
+
+  it('keeps the browser in use when the close tool fails', async () => {
+    const { ctx, root, agent } = await owner('idle-fail')
+    const warned = vi.spyOn(ctx.logger, 'warn')
+    expect((await execute(ctx, agent)).isError).toBe(false)
+    await expect.poll(() => shuts(root)).toBe(1)
+    await vi.waitFor(() => { expect(warned.mock.calls.some(([message]) => String(message).includes('closing the unused browser'))).toBe(true) })
+    expect((await call(ctx, agent, LOOK)).isError).toBe(false)
+  })
+
+  it('schedules no close after the Session is disposed', async () => {
+    const { ctx, root, handle, agent } = await owner('idle', { ...idleClose, afterMs: 150 })
+    expect((await execute(ctx, agent)).isError).toBe(false)
+    await handle.dispose()
+    await new Promise(resolve => setTimeout(resolve, 400))
+    expect(await shuts(root)).toBe(0)
+    await expectEnded(root)
+  })
 })
 
 describe('Session MCP Loader composition', () => {

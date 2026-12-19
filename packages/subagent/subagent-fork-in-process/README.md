@@ -35,6 +35,8 @@ Choose fork when the child needs the conversation's completed turns — a follow
 
 The seed ends at the parent's last completed turn. A parent's current tool-calling turn is still open when a subagent starts, so that in-flight turn is never included; before the first completed turn the seed is empty and the child behaves like a fresh spawn.
 
+With `cut: step` the seed also holds the parent's open turn up to the reply the parent is writing: every finished step of that turn, and none of the reply that makes the tool call. The subagent runtime closes the open turn in the child's log with forked step and turn endings. Use it for an agent that starts a copy of itself from inside one long turn; before the parent's first turn the seed is empty.
+
 ### Minimal configuration
 
 Load the subagent service and this backend, then configure a delegation tool. This composition exposes a `subagent` tool backed by fork:
@@ -50,6 +52,7 @@ Load the subagent service and this backend, then configure a delegation tool. Th
 | Field | Default | Meaning |
 |---|---|---|
 | `providerName` | `fork` | Provider name registered on `ctx.subagents` |
+| `cut` | `turn` | Where the seed ends: `turn` at the parent's last completed turn, `step` before the parent's in-flight reply |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-subagent-fork-in-process) is the exhaustive source for every accepted field and its JSDoc.
 

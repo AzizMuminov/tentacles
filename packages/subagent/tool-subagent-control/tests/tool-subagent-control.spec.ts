@@ -527,10 +527,11 @@ describe('dsh-tool-subagent-control', () => {
     await reloaded.dispose()
   })
 
-  it('defaults interruption on and rejects non-boolean configuration', () => {
-    expect(tool.Config({})).toEqual({ interrupt: true })
-    expect(tool.Config({ interrupt: false })).toEqual({ interrupt: false })
+  it('defaults interruption and the finish report on and rejects non-boolean configuration', () => {
+    expect(tool.Config({})).toEqual({ interrupt: true, finishReport: true })
+    expect(tool.Config({ interrupt: false, finishReport: false })).toEqual({ interrupt: false, finishReport: false })
     expect(() => tool.Config({ interrupt: 'false' } as never)).toThrow()
+    expect(() => tool.Config({ finishReport: 'false' } as never)).toThrow()
   })
 
   it('has the namespace-plugin export shape (no stray default)', () => {

@@ -15,8 +15,8 @@ import type { Agent, AgentHandle, AgentOptions, CreateAgentOptions, ModelSelecti
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { contentHasImage, createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
-import { SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { Session, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, buildForkSeed } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionObservation, SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
@@ -100,6 +100,8 @@ type MaterializeInputs = MaterializeBase & (
       cwd: string
       /** Exclusive parent log offset captured at admission; undefined for a fresh child. */
       forkAsOf: SessionLogOffset | undefined
+      /** Where the inherited history ends, captured from the provider at admission. */
+      forkCut: 'turn' | 'step'
       meta: NonNullable<CreateAgentOptions['meta']>
       /** Policy captured at delegation: the parent's sandbox override plus the approval pin. */
       delegatedPolicies: DelegatedPolicyOverrides
@@ -149,6 +151,36 @@ type SettlementAttempt =
   | Exclude<SettlementState, 'ready'>
   | { readonly done: Promise<void> }
 
+/**
+ * Find the inclusive seq where a child's inherited history ends. `turn`: the last `turn/end`.
+ * `step`: the event before the in-flight `assistant/message` of an open step, or the last event
+ * when no reply is in flight.
+ * @param events - parent log prefix, contiguous from seq 0.
+ * @param cut - where the provider's inherited history ends.
+ * @returns the boundary seq, or undefined when the prefix holds no turn to inherit.
+ */
+function forkPoint(events: readonly SessionEvent[], cut: 'turn' | 'step'): SessionSeq | undefined {
+  if (cut === 'turn') return events.findLast(event => event.type === 'turn/end')?.seq
+  const lastStepEnd = events.findLastIndex(event => event.type === 'step/end')
+  const inFlight = events.findLastIndex(event => event.type === 'assistant/message')
+  const end = inFlight > lastStepEnd ? inFlight : events.length
+  if (!events.slice(0, end).some(event => event.type === 'turn/start')) return undefined
+  return events[end - 1]?.seq
+}
+
+/**
+ * Build a child seed through `at`. A prefix that ends a turn is returned alone, because Session
+ * data appends the inherited marker itself; a prefix that ends inside a turn is followed by the
+ * marker and forked results for unmatched tool calls and the missing step and turn endings.
+ * @param events - parent log prefix, contiguous from seq 0.
+ * @param at - inclusive boundary seq from {@link forkPoint}.
+ * @returns the seed events.
+ */
+function forkSeed(events: readonly SessionEvent[], at: SessionSeq): readonly SessionEvent[] {
+  const closed = buildForkSeed(events, at)
+  return closed.length === at + 2 ? events.slice(0, at + 1) : closed
+}
+
 /** Render only the safe outer message from execution or teardown failures. */
 function failureMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown teardown failure'
@@ -158,6 +190,11 @@ function failureMessage(error: unknown): string {
 export class SubagentManager {
   /** Child session id → its live Activation. Process-local, never durable. */
   private readonly resident = new Map<SessionId, Activation>()
+  /**
+   * Local children started with caller delivery. A later restoration of one keeps that policy, so its parent is
+   * not sent a settlement notice the starting caller never asked for. Process-local, never durable.
+   */
+  private readonly callerDelivered = new Set<SessionId>()
   /** Root identities retain their pool across child settlement without retaining dead roots. */
   private readonly rootPools = new WeakMap<Agent, ActivationPool>()
   /** Materializations admitted before drain, tracked through publication or rollback. */
@@ -389,6 +426,7 @@ export class SubagentManager {
       const forkAsOf = currentProvider().inheritsParentContext
         ? parent.session.seq
         : undefined
+      const forkCut = currentProvider().inheritedCut ?? 'turn'
       signal.throwIfAborted()
       this.assertAdmitting(parent)
 
@@ -416,6 +454,7 @@ export class SubagentManager {
             parent,
             cwd,
             forkAsOf,
+            forkCut,
             meta: childSessionMeta(parent, childDepth, spec.agentPreset),
             delegatedPolicies,
             descriptor,
@@ -1091,7 +1130,7 @@ export class SubagentManager {
       const forkEvents = create?.forkAsOf === undefined
         ? undefined
         : await create.parent.session.readEvents(SessionLogOffset(0), create.forkAsOf)
-      const forkAt = forkEvents?.findLast(event => event.type === 'turn/end')?.seq
+      const forkAt = forkEvents === undefined || create === undefined ? undefined : forkPoint(forkEvents, create.forkCut)
       inputs.signal.throwIfAborted()
       let structured: StructuredAttachment | undefined
       const setup = async (childCtx: Context, child: Agent): Promise<void> => {
@@ -1134,7 +1173,7 @@ export class SubagentManager {
           ...options,
           sessionId: childId,
           meta: { ...create.meta, isSeeded: true },
-          seed: forkEvents.slice(0, inheritedEventCount),
+          seed: forkSeed(forkEvents, forkAt),
           inheritedEventCount,
           parentSource: { sessionId: create.parent.id, endSeq: inheritedEventCount },
         })
@@ -1170,6 +1209,7 @@ export class SubagentManager {
       maintenance: inputs.kind === 'local' && inputs.maintenance === true,
     }
     void activation.result.promise.catch(() => undefined)
+    if (activation.delivery === 'caller' && resource.kind === 'local') this.callerDelivered.add(childId)
     this.resident.set(childId, activation)
     try {
       this.assertAdmitting(root)
@@ -1585,6 +1625,7 @@ export class SubagentManager {
           },
           signal,
           maintenance: maintenance !== undefined,
+          delivery: this.callerDelivered.has(childId) ? 'caller' : undefined,
         })
       } catch (error: unknown) {
         signal.throwIfAborted()

@@ -16,6 +16,8 @@ import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import * as fork from '../src/index.ts'
 import { STRUCTURED_OUTPUT_TOOL } from '@deepseek-ai/dsh-subagent'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]
 
@@ -179,6 +181,103 @@ describe('dsh-subagent-fork-in-process', () => {
     expect(result.stopReason).toBe('completed')
     expect(result.output).toEqual([])
     await run.dispose()
+  })
+
+  it('with cut: step, a child started from a tool call inherits the parent\'s open turn up to the in-flight reply', async () => {
+    const ctx = new Context()
+    await mountAgentLoopTestDependencies(ctx)
+    await mountLocalActivations(ctx)
+    await ctx.plugin(AgentLoop, {})
+    await mountWorkingDirectoryFixture(ctx)
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(fork, { providerName: 'copy', cut: 'step' })
+    const adapter = new MockAdapter([
+      toolCallResponse('c1', 'note', { text: 'first step' }),
+      toolCallResponse('c2', 'copy_me', { task: 'child task' }),
+      // The copy's own turn: it copies itself once more, then answers.
+      toolCallResponse('c3', 'copy_me', { task: 'grandchild task' }),
+      textResponse('grandchild answer'),
+      textResponse('child answer'),
+      textResponse('parent answer'),
+    ])
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const children: Agent[] = []
+    ctx.tools.register(defineTool({
+      name: 'note',
+      description: 'Record a note.',
+      parameters: { text: { type: 'string', required: true } },
+      output: { schema: { type: 'object', additionalProperties: false, properties: { said: { type: 'string', required: true } } }, render: (_args, value) => [{ type: 'text', text: value.said }] },
+      execute: args => Promise.resolve({ said: `noted ${args.text}` }),
+    }))
+    ctx.tools.register(defineTool({
+      name: 'copy_me',
+      description: 'Start a copy of the caller.',
+      parameters: { task: { type: 'string', required: true } },
+      output: { schema: { type: 'object', additionalProperties: false, properties: { said: { type: 'string', required: true } } }, render: (_args, value) => [{ type: 'text', text: value.said }] },
+      async execute(args, exec) {
+        const run = await start(ctx, 'copy', { prompt: [{ type: 'text', text: args.task }], parent: exec.agent! })
+        children.push(run.localAgent)
+        const result = await run.result
+        return { said: `copy said: ${text(result.output)}` }
+      },
+    }))
+    const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+    parent.followup(createUserMessage({ content: [{ type: 'text', text: 'parent question' }], source: { kind: 'user' } }))
+    await parent.whenIdle()
+
+    const said = (index: number) => adapter.requests[index]!.messages.map(message => `${message.role}: ${JSON.stringify(message.content)}`)
+    expect(adapter.requests).toHaveLength(6)
+    // The copy is sent what the parent had been sent when it wrote the copying message, then its task.
+    expect(said(2).slice(0, said(1).length)).toEqual(said(1))
+    expect(said(2)[said(1).length]).toBe('user: [{"type":"text","text":"Agent lead sent a message: "},{"type":"text","text":"child task"}]')
+    expect(said(2).join('\n')).not.toContain('copy_me')
+    expect(adapter.requests[2]!.tools?.map(tool => tool.name)).toEqual(adapter.requests[1]!.tools?.map(tool => tool.name))
+    // A copy's copy inherits both tasks.
+    expect(said(3).join('\n')).toContain('child task')
+    expect(said(3).at(-1)).toContain('grandchild task')
+    expect(said(4).at(-1)).toBe('tool: [{"type":"text","text":"copy said: grandchild answer"}]')
+    expect(said(5).at(-1)).toBe('tool: [{"type":"text","text":"copy said: child answer"}]')
+
+    const [child] = children
+    const events = child!.session.snapshotEvents()
+    const cut = child!.session.inheritedEventCount
+    expect(child!.session.header.isSeeded).toBe(true)
+    // The inherited prefix ends inside the parent's second step; the closers follow the cut.
+    expect(events.slice(0, cut).map(event => event.type)).toEqual(parent.session.snapshotEvents().slice(0, cut).map(event => event.type))
+    expect(events.slice(cut, cut + 3).map(event => event.type)).toEqual(['session/end-seed', 'step/end', 'turn/end'])
+    expect(events[cut + 2]).toMatchObject({ type: 'turn/end', data: { turn: 1, reason: { kind: 'forked' } } })
+    expect(events.at(-1)).toMatchObject({ type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } })
+  })
+
+  it('with cut: step, a parent with no reply in flight passes on its whole log, and nothing before its first turn', async () => {
+    const ctx = new Context()
+    await mountAgentLoopTestDependencies(ctx)
+    await mountLocalActivations(ctx)
+    await ctx.plugin(AgentLoop, {})
+    await mountWorkingDirectoryFixture(ctx)
+    await ctx.plugin(SubagentRuntime)
+    await ctx.plugin(fork, { providerName: 'copy', cut: 'step' })
+    ctx.llm.registerAdapter(['mock'], new MockAdapter([textResponse('fresh copy'), textResponse('parent turn'), textResponse('seeded copy')]))
+    const idle = await ctx.agentLoop.create(brandString<SessionId>('idle-parent'), { provider: 'mock', model: 'mock' })
+    const parent = await ctx.agentLoop.create(brandString<SessionId>('parent'), { provider: 'mock', model: 'mock' })
+
+    const fresh = await start(ctx, 'copy', { prompt: [{ type: 'text', text: 'copy q' }], parent: idle })
+    await fresh.result
+    expect(fresh.localAgent.session.header.isSeeded).toBe(false)
+    expect(fresh.localAgent.session.inheritedEventCount).toBe(0)
+    await fresh.dispose()
+
+    parent.followup(createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }))
+    await parent.whenIdle()
+    const parentEvents = parent.session.snapshotEvents()
+    const seeded = await start(ctx, 'copy', { prompt: [{ type: 'text', text: 'copy q' }], parent })
+    await seeded.result
+    const events = seeded.localAgent.session.snapshotEvents()
+    expect(seeded.localAgent.session.inheritedEventCount).toBe(parentEvents.length)
+    expect(events.slice(0, parentEvents.length).map(event => event.type)).toEqual(parentEvents.map(event => event.type))
+    expect(events[parentEvents.length - 1]?.type).toBe('turn/end')
+    expect(events[parentEvents.length]?.type).toBe('session/end-seed')
+    await seeded.dispose()
   })
 
   it('advertises every start-time capability', async () => {

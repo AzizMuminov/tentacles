@@ -1,0 +1,190 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-planned-teams/README.md
+/:
+  en: 2fa48de362c46e71
+  zh: 8862ad4093339785
+/deepseek-ai-dsh-tool-planned-teams:
+  en: 3719e004a4ce9e12
+  zh: 956527c05af38be2
+/deepseek-ai-dsh-tool-planned-teams/summary:
+  en: 744d3171095be2f2
+  zh: 6aa1e31dc5e59108
+/deepseek-ai-dsh-tool-planned-teams/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-tool-planned-teams/use-this-package:
+  en: f2ede9247fc75b0d
+  zh: 772b9c4a20ac20dd
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/when-to-choose-it:
+  en: 2776e9ca66850318
+  zh: d0e14b95f986a888
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/the-plan-folder:
+  en: 2ce2e5bba4e4dddb
+  zh: 4f4352d5ff139c9c
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/submitting-the-plan:
+  en: 5e1ab9a40fec27ee
+  zh: 3bb99a3755519791
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/goal-lists-and-planners-called-back:
+  en: e73750da78e3780b
+  zh: 84527dd107b9734d
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/hiring:
+  en: 5b9c326f7cef41b7
+  zh: ecfe560f7625ad0d
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/hand-over-and-judges:
+  en: 71ec3566ba2e75f0
+  zh: 168531df508ce70a
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/agents-that-stop-with-their-task-open:
+  en: 74e741f0d7748697
+  zh: 9a159a1fb5b94e33
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/the-way-out-of-a-goal:
+  en: feeec03ab2b75cfd
+  zh: d31a76a8d1230ce2
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/what-judges-see-from-before:
+  en: 39b9dc43a1fd7d46
+  zh: cebb58dd4ad7efda
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/messages-from-outside:
+  en: c4747bfc06ad782a
+  zh: d840a31a5ee485c6
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/the-whole-and-its-parts:
+  en: 1de4d36d8faad047
+  zh: e7918156c86fd8ab
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/versions-and-the-start-check:
+  en: 3fe77b216c51d03e
+  zh: 687ec7b49151e5da
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/starting-goals:
+  en: c99faa86e57d9558
+  zh: 44f7270970db315d
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/continuing-a-stopped-plan:
+  en: 820754d32ca15200
+  zh: 8e7b26664686fbaf
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/minimal-configuration:
+  en: c1167b229499fbea
+  zh: 9a8e66572ec0ab68
+/deepseek-ai-dsh-tool-planned-teams/use-this-package/failures:
+  en: ca24be218dea0a42
+  zh: 7e2f5b5e735724b6
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation:
+  en: 7008b950baf57de3
+  zh: 4c0faba4546624f7
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/design-concept:
+  en: a93f369ae250eaf9
+  zh: f28d63984f65290c
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/working-on-a-plan:
+  en: 920022ab943751ca
+  zh: 71b052075fd462b2
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/queues:
+  en: b002e68cb426d4fd
+  zh: b08ec6733b25977b
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/state-and-records:
+  en: 681ca2cb6c0358ba
+  zh: 3ea65a3259fa6687
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/render-intent:
+  en: 6fdefc6c9a99e898
+  zh: 1914a02f845b0b2e
+/deepseek-ai-dsh-tool-planned-teams/understand-the-implementation/source-map:
+  en: 3b71e39a72cf4548
+  zh: e129fb5eedb4a741
+/deepseek-ai-dsh-tool-planned-teams/further-exploration:
+  en: cfbdef051f66ed3c
+  zh: cccb2bef6a818dfa
+/deepseek-ai-dsh-tool-planned-teams/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-schemas:
+  en: 3039bc5e7a796b21
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-schemas/what-the-model-sees:
+  en: 56d2e318450f56cd
+  zh: 60c290c7c2f3976c
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-schemas/token-effect:
+  en: 4a35ea20e7c79f98
+  zh: 43ba56c37aefbcc5
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-schemas/kv-cache-effect:
+  en: 8332e3c584ed4a8d
+  zh: 752a34cbcdfbeaa4
+/deepseek-ai-dsh-tool-planned-teams/model-experience/first-message-of-a-started-agent:
+  en: 1d1709e6ba19d802
+  zh: 7da7a8fbc03b8378
+/deepseek-ai-dsh-tool-planned-teams/model-experience/first-message-of-a-started-agent/what-the-model-sees:
+  en: 5f303e14b3191ecd
+  zh: 54ddd5c82ec298c8
+/deepseek-ai-dsh-tool-planned-teams/model-experience/first-message-of-a-started-agent/token-effect:
+  en: 5f3e43c2519bfa00
+  zh: a776232649403614
+/deepseek-ai-dsh-tool-planned-teams/model-experience/first-message-of-a-started-agent/kv-cache-effect:
+  en: 289939265f39b625
+  zh: 4dd7133a1ea314b9
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-results:
+  en: beaabb79f229692a
+  zh: 8573891441963be4
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-results/what-the-model-sees:
+  en: 0cfb8d00df3d6a6b
+  zh: c3789bce002c9ca1
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-results/what-the-model-sees/hand-over-that-goes-to-a-judge:
+  en: 003e33341e5b1900
+  zh: 1471ec8a4f37bbc7
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-results/token-effect:
+  en: 19b555a1e9f807bc
+  zh: 0e1ae66056645a83
+/deepseek-ai-dsh-tool-planned-teams/model-experience/tool-results/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-planned-teams/model-experience/messages-to-makers-and-hirers:
+  en: 0952a9c0936132bc
+  zh: 765e154a9dd348e6
+/deepseek-ai-dsh-tool-planned-teams/model-experience/messages-to-makers-and-hirers/what-the-model-sees:
+  en: 0467126068e6b02c
+  zh: aa366fa2fc98f29b
+/deepseek-ai-dsh-tool-planned-teams/model-experience/messages-to-makers-and-hirers/token-effect:
+  en: 9439ca650ff57108
+  zh: e1c07258b6432620
+/deepseek-ai-dsh-tool-planned-teams/model-experience/messages-to-makers-and-hirers/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-planned-teams/model-experience/notice-when-a-turn-ends-with-the-task-open:
+  en: 10a77b765f3a2d78
+  zh: 3eddcc96e818d9ad
+/deepseek-ai-dsh-tool-planned-teams/model-experience/notice-when-a-turn-ends-with-the-task-open/what-the-model-sees:
+  en: 7e60f893bffae305
+  zh: 264269fc248bf705
+/deepseek-ai-dsh-tool-planned-teams/model-experience/notice-when-a-turn-ends-with-the-task-open/what-the-model-sees/notice-to-a-hired-agent:
+  en: 2dab559de217a180
+  zh: eb5f972098d38b5d
+/deepseek-ai-dsh-tool-planned-teams/model-experience/notice-when-a-turn-ends-with-the-task-open/token-effect:
+  en: ce23cdca46ac78d9
+  zh: d583564d89c48001
+/deepseek-ai-dsh-tool-planned-teams/model-experience/notice-when-a-turn-ends-with-the-task-open/kv-cache-effect:
+  en: f5d5f97a153f7c70
+  zh: 3d6bc05b9eadfbc2
+/deepseek-ai-dsh-tool-planned-teams/model-experience/judges:
+  en: ce3a8d9b0ba24fc0
+  zh: ac9fc421cb2599ab
+/deepseek-ai-dsh-tool-planned-teams/model-experience/judges/what-the-model-sees:
+  en: e6c5191012fff8d4
+  zh: 7175837ae2a81625
+/deepseek-ai-dsh-tool-planned-teams/model-experience/judges/token-effect:
+  en: f5969d2157c63413
+  zh: d4c2ad653e84b3c7
+/deepseek-ai-dsh-tool-planned-teams/model-experience/judges/kv-cache-effect:
+  en: b35432c5eb89d4fb
+  zh: 1f9c661891e27a4a
+/deepseek-ai-dsh-tool-planned-teams/model-experience/planner-called-back:
+  en: daab20f9ad8076f9
+  zh: b3576112451af3a1
+/deepseek-ai-dsh-tool-planned-teams/model-experience/planner-called-back/what-the-model-sees:
+  en: 1736d09e238d35e5
+  zh: d37fda0d846b270c
+/deepseek-ai-dsh-tool-planned-teams/model-experience/planner-called-back/token-effect:
+  en: ea280a62daa9a4dd
+  zh: 45f45206c73b9760
+/deepseek-ai-dsh-tool-planned-teams/model-experience/planner-called-back/kv-cache-effect:
+  en: 7ca2761b5c36c1ed
+  zh: caf63766d7ce3246
+/deepseek-ai-dsh-tool-planned-teams/known-limitations-and-deferred-work:
+  en: 5ffe41a015a7f174
+  zh: cdf5cf62f37ec082
+/deepseek-ai-dsh-tool-planned-teams/known-limitations-and-deferred-work/dev-note:
+  en: a02345451fc4e158
+  zh: beed16553cef95d8
