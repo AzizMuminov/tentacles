@@ -6234,6 +6234,11 @@ export interface PresetSelectionConfig {
 export interface Config {
   /** Register `interrupt_agent`. Defaults to true; false leaves the service API available. */
   interrupt?: boolean
+  /**
+   * Tell every delegated agent to send its result to its delegator with `send_message` when it finishes.
+   * Defaults to true; set false in a composition where another tool carries results.
+   */
+  finishReport?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->
