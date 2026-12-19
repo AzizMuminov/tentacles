@@ -33,6 +33,13 @@ it('supports headed launch and attaches without launching a browser or creating 
   expect(options.args.slice(1)).toEqual(['--browser', 'chromium', '--cdp-endpoint', 'http://127.0.0.1:9222'])
 })
 
+it('names its close and navigation tools when a launched browser closes after a time without use', () => {
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch', idleCloseMs: 300000 }))
+  expect(vi.mocked(mountSessionMcp).mock.calls[0]![1].idleClose).toEqual({ afterMs: 300000, closeTool: 'browser_close', openTool: 'browser_navigate' })
+  Provider.apply(new Context(), Provider.Config({ mode: 'launch' }))
+  expect(vi.mocked(mountSessionMcp).mock.calls[1]![1]).not.toHaveProperty('idleClose')
+})
+
 it('rejects malformed endpoints before mounting any browser resources', () => {
   expect(() => { Provider.apply(new Context(), Provider.Config({ mode: 'attach', endpoint: 'http://localhost:bad/path' })) }).toThrow('browser endpoint')
   expect(mountSessionMcp).not.toHaveBeenCalled()

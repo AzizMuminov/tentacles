@@ -47,5 +47,7 @@ export function apply(ctx: Context, config: Config): void {
     args,
     env,
     ...config.toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs: config.toolCallTimeoutMs },
+    // `browser_close` ends the Chromium processes and keeps the server; the next tool call starts a blank browser.
+    ...config.mode === 'attach' || config.idleCloseMs === undefined ? {} : { idleClose: { afterMs: config.idleCloseMs, closeTool: 'browser_close', openTool: 'browser_navigate' } },
   })
 }

@@ -31,6 +31,11 @@ it.each([
   expect(options.args.slice(1)).toEqual(['--no-usage-statistics', flag, endpoint])
 })
 
+it('rejects closing after a time without use, which its server cannot do', () => {
+  expect(() => { Provider.apply(new Context(), Provider.Config({ mode: 'launch', idleCloseMs: 300000 })) }).toThrow('idleCloseMs is not supported')
+  expect(mountSessionMcp).not.toHaveBeenCalled()
+})
+
 it('rejects trailing endpoint garbage before mounting any browser resources', () => {
   expect(() => { Provider.apply(new Context(), Provider.Config({ mode: 'attach', endpoint: 'http://localhost trailing-junk' })) }).toThrow('browser endpoint')
   expect(mountSessionMcp).not.toHaveBeenCalled()

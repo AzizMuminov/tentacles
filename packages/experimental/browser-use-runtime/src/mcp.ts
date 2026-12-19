@@ -26,6 +26,11 @@ export interface BrowserMcpLaunchConfig {
   executablePath?: string
   /** Per-call timeout override in milliseconds; omission uses the MCP client default. */
   toolCallTimeoutMs?: number
+  /**
+   * Milliseconds without a browser tool call after which the Session's browser is closed; omission keeps it open
+   * until the Session ends. A provider without a tool that closes its browser rejects the setting.
+   */
+  idleCloseMs?: number
 }
 
 /** Attachment to an externally owned Chromium browser. */
@@ -48,6 +53,7 @@ export const BrowserMcpConfig: Schema<BrowserMcpAttachConfig | (Omit<BrowserMcpL
     headless: Schema.boolean().default(true),
     executablePath: Schema.string().pattern(/\S/u),
     toolCallTimeoutMs: Schema.number().min(1),
+    idleCloseMs: Schema.number().min(1),
   }),
   Schema.object({
     mode: Schema.const('attach').required(),
@@ -73,6 +79,16 @@ export function validateBrowserMcpConfig(config: BrowserMcpConfig): void {
   }
 }
 
+/** Closing of a launched browser that its Session has stopped using, in the provider's own tool names. */
+export interface SessionMcpIdleClose {
+  /** Milliseconds without a browser tool call after which the Session's browser is closed. */
+  afterMs: number
+  /** Server tool, without its namespace, that closes the browser and leaves the server able to start another. */
+  closeTool: string
+  /** Server tool, without its namespace, that opens a page. */
+  openTool: string
+}
+
 /** Provider-owned connection options for one live Session. */
 export interface SessionMcpOptions {
   /** Provider identity and MCP tool namespace. */
@@ -87,7 +103,32 @@ export interface SessionMcpOptions {
   env?: Record<string, string>
   /** Per-call timeout override; omission retains the MCP client default. */
   toolCallTimeoutMs?: number
+  /**
+   * Close a Session's browser once none of its browser tools has run for the given time. The Session's next
+   * browser tool call fails once with `BROWSER_IDLE_CLOSED` unless it is the open tool; later calls start a new
+   * browser. Omission keeps each browser open until its Session ends.
+   */
+  idleClose?: SessionMcpIdleClose
 }
+
+/** One Session's browser use as the idle close observes it. */
+interface IdleState {
+  /** The Session's own browser tool calls that have started and not settled. */
+  active: number
+  /** Count of the Session's own browser tool calls; a close withdraws when it changed after its timer fired. */
+  uses: number
+  /** Whether an idle close completed and the Session has not run a browser tool since. */
+  closed: boolean
+  /** The pending close; undefined while a call runs, after a close, and after the Session closed its browser itself. */
+  timer: ReturnType<typeof setTimeout> | undefined
+  /** The close under way, awaited when the Session or the provider is disposed. */
+  closing: Promise<void> | undefined
+  /** Aborted when the Session or the provider is disposed. */
+  readonly abort: AbortController
+}
+
+/** The id of one call handed to `ctx.tools.execute()`. */
+type BatchCallId = Parameters<Context['tools']['execute']>[0]['calls'][number]['id']
 
 interface ClientState {
   status: 'ready' | 'blocked'
@@ -133,8 +174,50 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
   const clients = new Map<Agent, ClientState>()
   const toolPrefix = `mcp__${options.name}__`
   const resourceTools = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'])
+  const idles = new Map<Agent, IdleState>()
+  /** The provider's own close calls under way, each with the use count its timer observed. */
+  const idleCalls = new Map<BatchCallId, { idle: IdleState; seen: number }>()
+  let idleCloses = 0
   let stopping = false
   let refreshingMasks = false
+
+  /** Stop one Session's idle closing and await a close under way. */
+  const retireIdle = async (agent: Agent): Promise<void> => {
+    const idle = idles.get(agent)
+    if (idle === undefined) return
+    idles.delete(agent)
+    clearTimeout(idle.timer)
+    idle.abort.abort(new BrowserSessionError(`${options.name}: Session browser is closing`, 'BROWSER_CLOSED'))
+    await idle.closing
+  }
+
+  /**
+   * Call the provider's close tool for the Agent outside a model step, so no Session event records the call.
+   * The close runs in the Session's call queue and withdraws when the Agent used its browser after the timer fired.
+   */
+  const closeIdle = (agent: Agent, idle: IdleState, config: SessionMcpIdleClose): void => {
+    idle.timer = undefined
+    const id = brandString<BatchCallId>(`${options.name}-idle-close-${String(++idleCloses)}`)
+    /* v8 ignore next 3 -- the batch rejects only for an internal pipeline failure or an unloaded root registry */
+    const rejected = (error: unknown): void => {
+      ctx.logger.warn(`${options.name}: closing the unused browser of Agent ${agent.id} failed: ${String(error)}`)
+    }
+    idleCalls.set(id, { idle, seen: idle.uses })
+    idle.closing = ctx.agents.withInitiator(agent, () => ctx.tools.execute({
+      calls: [{ type: 'tool-call', id, name: `${toolPrefix}${config.closeTool}`, arguments: '{}' }],
+      agent,
+      signal: idle.abort.signal,
+    })).then((batch) => {
+      const result = batch.results[0]?.result
+      if (idle.closed) ctx.logger.info(`${options.name}: closed the browser of Agent ${agent.id} after ${String(config.afterMs)} ms without use`)
+      else if (idleCalls.get(id)?.seen === idle.uses && !idle.abort.signal.aborted) {
+        ctx.logger.warn(`${options.name}: closing the unused browser of Agent ${agent.id} failed: ${JSON.stringify(result?.content)}`)
+      }
+    }, rejected).finally(() => {
+      idleCalls.delete(id)
+      idle.closing = undefined
+    })
+  }
 
   const refreshBlockedMasks = (): void => {
     if (stopping || refreshingMasks) return
@@ -182,7 +265,8 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
             serverName: options.name,
             command: options.command,
             args: options.args,
-            ...options.env === undefined ? {} : { env: options.env },
+            // The server and the browser it starts name their Session, as the Session's shell commands do.
+            env: { ...options.env, DSH_SESSION_ID: agent.id },
             cwd: await workingDirectory.ensure(agent, signal),
             ...options.toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs: options.toolCallTimeoutMs },
             failOnStartupError: true,
@@ -206,6 +290,7 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
     })
     yield async () => {
       stopping = true
+      await Promise.all([...idles.keys()].map(retireIdle))
       await resources.dispose()
       clients.clear()
     }
@@ -214,6 +299,7 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
     const state: ClientState = { status: resources.available(agent) ? 'ready' : 'blocked' }
     agent.ctx.effect(() => async () => {
       clients.delete(agent)
+      await retireIdle(agent)
       await state.mask?.dispose()
     }, `${options.name}.activation`)
     if (state.status === 'blocked') {
@@ -235,15 +321,53 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
     if (clients.get(agent)?.status !== 'ready') {
       throw new BrowserSessionError(`${options.name}: browser tool belongs to another Session`, 'BROWSER_FOREIGN_SESSION')
     }
-    return resources.run(agent, exec.signal, async (_scope, combined) => {
-      const original = exec.signal
-      exec.signal = combined
-      try {
-        return await next()
-      } finally {
-        exec.signal = original
+    const config = options.idleClose
+    const own = idleCalls.get(exec.callId)
+    // Resource reads start no browser, so they neither delay nor schedule a close.
+    const tracked = config === undefined || own !== undefined || ownResource || stopping
+      ? undefined
+      : idles.get(agent) ?? { active: 0, uses: 0, closed: false, timer: undefined, closing: undefined, abort: new AbortController() }
+    if (tracked !== undefined) {
+      idles.set(agent, tracked)
+      clearTimeout(tracked.timer)
+      tracked.timer = undefined
+      tracked.active += 1
+      tracked.uses += 1
+    }
+    try {
+      return await resources.run(agent, exec.signal, async (_scope, combined) => {
+        if (own !== undefined && own.seen !== own.idle.uses) {
+          throw new BrowserSessionError(`${options.name}: the Session used its browser before the idle close ran`, 'BROWSER_IDLE_CLOSED')
+        }
+        if (tracked?.closed === true && config !== undefined) {
+          tracked.closed = false
+          if (exec.name !== `${toolPrefix}${config.openTool}`) {
+            throw new BrowserSessionError(
+              `${options.name}: the browser was closed after ${String(Math.round(config.afterMs / 1000))} seconds without use, and its page is gone. Open the page again with ${toolPrefix}${config.openTool}.`,
+              'BROWSER_IDLE_CLOSED',
+            )
+          }
+        }
+        const original = exec.signal
+        exec.signal = combined
+        try {
+          const result = await next()
+          if (own !== undefined && !result.isError) own.idle.closed = true
+          return result
+        } finally {
+          exec.signal = original
+        }
+      })
+    } finally {
+      if (tracked !== undefined && config !== undefined) {
+        tracked.active -= 1
+        // After its own close the Session has no browser to close.
+        if (tracked.active === 0 && exec.name !== `${toolPrefix}${config.closeTool}` && idles.get(agent) === tracked) {
+          tracked.timer = setTimeout(() => { closeIdle(agent, tracked, config) }, config.afterMs)
+          tracked.timer.unref()
+        }
       }
-    })
+    }
   })
   ctx.on('system-prompt/assemble', async (_assembly, { agent }, next) => {
     const assembly = await next()

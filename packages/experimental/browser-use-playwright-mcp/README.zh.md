@@ -44,6 +44,7 @@ kind: "package-reference"
 | `executablePath` | 上游发现 | 启动使用的 Chromium 可执行文件 |
 | `endpoint` | attach 时必填 | 已有浏览器调试端点 |
 | `toolCallTimeoutMs` | MCP 客户端默认值 | 单次调用超时，单位为毫秒 |
+| `idleCloseMs` | 保持打开直到 Session 结束 | 无浏览器工具调用达到该毫秒数后关闭启动的浏览器；之后除 `browser_navigate` 外的下一次调用以 `BROWSER_IDLE_CLOSED` 失败一次，再后的调用会启动新的浏览器 |
 
 [配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-experimental-browser-use-playwright-mcp)列出接受的字段。浏览器模式由 profile 或 preset 选择。子进程会清空继承的 `PLAYWRIGHT_MCP_*` 选项，避免其替换该配置。
 

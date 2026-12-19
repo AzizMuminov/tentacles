@@ -25,6 +25,9 @@ export const Config: typeof BrowserMcpConfig = BrowserMcpConfig
  */
 export function apply(ctx: Context, config: Config): void {
   validateBrowserMcpConfig(config)
+  if (config.mode === 'launch' && config.idleCloseMs !== undefined) {
+    throw /* plain-error: plugin load-time config validation fails loud without a machine code. */ new Error('chrome-devtools-mcp: idleCloseMs is not supported; the server has no tool that closes its browser')
+  }
   const cli = fileURLToPath(import.meta.resolve('chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js'))
   const args = [cli, '--no-usage-statistics']
   if (config.mode === 'attach') {
