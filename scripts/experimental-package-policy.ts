@@ -19,6 +19,7 @@ export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, strin
   'packages/experimental/tool-terminal': '@deepseek-ai/dsh-tool-terminal',
   'packages/experimental/terminal-panel': '@deepseek-ai/dsh-terminal-panel',
   'packages/experimental/tool-ralph': '@deepseek-ai/dsh-tool-ralph',
+  'packages/experimental/tool-planned-teams': '@deepseek-ai/dsh-tool-planned-teams',
   'packages/experimental/skill-badge': '@deepseek-ai/dsh-skill-badge',
   'packages/experimental/hook-protocol': '@deepseek-ai/dsh-hook-protocol',
   'packages/experimental/hooks-claude-code': '@deepseek-ai/dsh-hooks-claude-code',

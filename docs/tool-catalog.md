@@ -42,6 +42,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.workingDirectory`, `ctx.tools`, `ctx.lsp`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@deepseek-ai/dsh-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema. |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`, `ctx.workflowEngine`, `ctx.subagents`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents every fresh round)` | `tool/call`, `tool/result`, `workflow and child session events during execution` | - | A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap. |
 | `@deepseek-ai/dsh-tool-hire` | `hand_in`, `hire`, `review` | `ctx.tools`, `ctx.subagents`, `ctx.agents`, `ctx.systemPrompt`, `a calling Agent (the hirer of every started agent)` | `tool/call`, `tool/result`, `child session events and user/message deliveries to hirers during execution` | - | The role list, the `role` enum, the three tool names, and the review round count come from deployment config; this boot uses two example roles and three rounds. `goalLists` adds a required `goals` array and a paragraph to the `hire` description; `maxOwnCalls` adds one more paragraph. `hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out. |
+| `@deepseek-ai/dsh-tool-planned-teams` | `submit_plan` | `ctx.tools`, `ctx.subagents`, `ctx.workingDirectory`, `ctx.goals`, `ctx.shell`, `a calling Agent (the planner, a manager or a worker)` | `tool/call`, `tool/result`, `plan, results and parts files under the plan folder`, `child session events and user/message deliveries to hirers during execution` | - | This boot starts the planner, whose one tool is `submit_plan`; each manager and worker that a running plan starts gets `hire` and `handover` instead. The three tool names, the plan folder and the four role presets come from deployment config; this boot uses the defaults. `missesBeforeWayOut` adds `replaces` to `hire`, and `judgePictures.keep` adds a `pictures` array to the judges' report. |
 | `@deepseek-ai/dsh-tool-skill` | `skill` | `ctx.workingDirectory`, `ctx.tools`, `ctx.agents`, `ctx.skills` | `tool/call`, `tool/result`, `user/message replacement catalogs via agent.inject()` | - | - |
 | `@deepseek-ai/dsh-tool-session-list` | `list_session`, `list_workspace` | `ctx.tools`, `ctx.sessions`, `ctx.sessionQuery`, `ctx.workspaceRegistry`, `ctx.sessionProjections` | `tool/call`, `tool/result` | - | Opt-in access to all Workspace and Session list metadata in the mounted runtime. Cold titles and activity use the optional projection cache; absent values become null titles and creation-time recency. No Agent is activated. |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`, `session_event_search`, `session_event_trace`, `session_search`, `session_trace` | `ctx.tools`, `ctx.systemPrompt`, `ctx.sessionQuery`, `ctx.agents`, `a calling Agent for workspace authority` | `tool/call`, `tool/result` | - | The five read-only tools hide provider cursors and authorize every result from the immutable calling agent session. The package is opt-in; compositions that need enforced deadlines or bounded inline output also mount the generic timeout or spill policies. |
@@ -2262,6 +2263,29 @@ Have a critic look at your result as it stands, at any point of your work and as
 Source: [`packages/experimental/tool-hire/src/index.ts`](../packages/experimental/tool-hire/src/index.ts)
 
 The role list, the `role` enum, the three tool names, and the review round count come from deployment config; this boot uses two example roles and three rounds. `goalLists` adds a required `goals` array and a paragraph to the `hire` description; `maxOwnCalls` adds one more paragraph. `hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out.
+
+<a id="deepseek-aidsh-tool-planned-teams"></a>
+
+## `@deepseek-ai/dsh-tool-planned-teams`
+
+### `submit_plan`
+
+Check the plan folder `plan/` and hand it over to be worked on. Call it when the plan's files are written.
+
+When the check finds problems it returns each one with its file: mend them and call again. When the check passes, the teams work from the plan and there is nothing more for you to do.
+
+A plan whose parts are put together into one whole has `WHOLE.md`: front matter `owner:` (the team that makes the whole) and, where the whole has them, `start:` (one command, run in the whole's folder, that ends by itself and fails when the whole does not start) and `open:` (how a person opens it), then what the whole is. Each `TEAM.md` names in front matter `part:` the one folder its team works in. When a judge accepts a goal, that folder is kept as a numbered version under `parts/<team>/`, and `parts/<team>/current` is the newest accepted one. The whole and every team take a part from there, never from the folder its team works in.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
+
+This boot starts the planner, whose one tool is `submit_plan`; each manager and worker that a running plan starts gets `hire` and `handover` instead. The three tool names, the plan folder and the four role presets come from deployment config; this boot uses the defaults. `missesBeforeWayOut` adds `replaces` to `hire`, and `judgePictures.keep` adds a `pictures` array to the judges' report.
 
 <a id="deepseek-aidsh-tool-skill"></a>
 

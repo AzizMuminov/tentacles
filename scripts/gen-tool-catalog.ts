@@ -98,6 +98,7 @@ import WorkflowEngine from '@deepseek-ai/dsh-workflow'
 import type { WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolHire from '@deepseek-ai/dsh-tool-hire'
+import * as ToolPlannedTeams from '@deepseek-ai/dsh-tool-planned-teams'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
 import * as ToolWorkspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
@@ -179,6 +180,55 @@ function registerCatalogSubagentProvider(ctx: Context, name: string): void {
 
 /** Minted child-scope keys for packages whose tools are never global. */
 const catalogChildScopes = new WeakMap<Context, Agent>()
+
+/**
+ * Create and announce one catalog Session. No persistence backend is mounted
+ * yet, so its data stays in memory and owns no handle.
+ * @param ctx - catalog context that owns the Session.
+ * @param id - Session id.
+ * @returns the announced Session.
+ */
+async function createCatalogSession(ctx: Context, id: string): Promise<Session> {
+  const data = await ctx.sessionData.create(brandString<SessionId>(id))
+  try {
+    const session = ctx.sessions.prepare(data, { mode: 'create' })
+    await data.flush()
+    ctx.effect(function* () {
+      yield ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+    }, `gen-tool-catalog.${id}`)
+    return session
+  } catch (error: unknown) {
+    await data.close().catch((closeError: unknown) => {
+      // The failed publication is the actionable cause; a failing close of the same data does not replace it.
+      ctx.logger.warn(`gen-tool-catalog: closing ${id} data failed: ${String(closeError)}`)
+    })
+    throw error
+  }
+}
+
+/**
+ * Register and announce an idle Agent on `session`, so `agent/created`
+ * listeners already mounted give it their per-Agent tools.
+ * @param ctx - catalog context that owns the Agent.
+ * @param session - the Agent's Session.
+ * @param inject - services the registration waits for.
+ * @returns the announced Agent.
+ */
+async function announceCatalogAgent(ctx: Context, session: Session, inject: string[]): Promise<Agent> {
+  let agent!: Agent
+  await ctx.plugin(Object.assign(async (inner: Context) => {
+    agent = {
+      id: session.id,
+      session,
+      options: {},
+      status: 'idle',
+    } as unknown as Agent
+    Object.assign(agent, { ctx: createScope(inner, agent).ctx })
+    await registerTestAgent(inner, agent)
+  }, { inject }))
+  return agent
+}
 
 /**
  * Tool package plus its hand-maintained boot recipe. The caller mounts the
@@ -627,6 +677,37 @@ const TOOL_PACKAGES: ToolPackage[] = [
       + '`hand_in` and `review` exist only where `review` is configured, and `review.handIn: false` leaves `hand_in` out.',
   },
   {
+    pkg: '@deepseek-ai/dsh-tool-planned-teams',
+    dir: 'tool-planned-teams',
+    source: 'packages/experimental/tool-planned-teams/src/index.ts',
+    requires: ['ctx.tools', 'ctx.subagents', 'ctx.workingDirectory', 'ctx.goals', 'ctx.shell', 'a calling Agent (the planner, a manager or a worker)'],
+    writes: ['tool/call', 'tool/result', 'plan, results and parts files under the plan folder', 'child session events and user/message deliveries to hirers during execution'],
+    async mount(ctx) {
+      await ctx.plugin(AgentRegistry)
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(SubagentRuntime)
+      registerCatalogSubagentProvider(ctx, 'mock')
+      await ctx.plugin(GoalService)
+      await ctx.plugin(LocalSubprocessRuntime)
+      await ctx.plugin(BashEnvPlugin)
+      await ctx.plugin(LocalBashExecutor)
+      await ctx.plugin(ToolPlannedTeams, {
+        subagentProvider: 'mock',
+        planner: { agentPreset: 'planner' },
+        manager: { agentPreset: 'manager' },
+        worker: { agentPreset: 'worker' },
+        judge: { agentPreset: 'judge' },
+      })
+      const session = await createCatalogSession(ctx, 'tool-catalog-planner')
+      catalogChildScopes.set(ctx, await announceCatalogAgent(ctx, session, ['tools', 'systemPrompt', 'agents']))
+    },
+    scope: ctx => catalogChildScopes.get(ctx) as Agent,
+    note:
+      'This boot starts the planner, whose one tool is `submit_plan`; each manager and worker that a running plan starts gets `hire` and `handover` instead. '
+      + 'The three tool names, the plan folder and the four role presets come from deployment config; this boot uses the defaults. '
+      + '`missesBeforeWayOut` adds `replaces` to `hire`, and `judgePictures.keep` adds a `pictures` array to the judges\' report.',
+  },
+  {
     pkg: '@deepseek-ai/dsh-tool-skill',
     dir: 'tool-skill',
     source: 'packages/skill/tool-skill/src/index.ts',
@@ -748,36 +829,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(SessionStore)
       await ctx.plugin(SubagentRuntime)
-      // The provider has no persistence backend mounted yet: this data stays in memory and owns no handle.
-      const data = await ctx.sessionData.create(brandString<SessionId>('tool-catalog-team-lead'))
-      let session: Session
-      try {
-        session = ctx.sessions.prepare(data, { mode: 'create' })
-        await data.flush()
-        ctx.effect(function* () {
-          yield ctx.sessions.enter(session)
-          ctx.sessions.announce(session)
-        }, 'gen-tool-catalog.team-lead')
-      } catch (error: unknown) {
-        await data.close().catch((closeError: unknown) => {
-          // The failed publication is the actionable cause; a failing close of the same data does not replace it.
-          ctx.logger.warn(`gen-tool-catalog: closing tool-catalog-team-lead data failed: ${String(closeError)}`)
-        })
-        throw error
-      }
+      const session = await createCatalogSession(ctx, 'tool-catalog-team-lead')
       await ctx.plugin(CatalogSessionPersistence)
       await ctx.plugin(TeamService)
-      let agent!: Agent
-      await ctx.plugin(Object.assign(async (inner: Context) => {
-        agent = {
-          id: session.id,
-          session,
-          options: {},
-          status: 'idle',
-        } as unknown as Agent
-        Object.assign(agent, { ctx: createScope(inner, agent).ctx })
-        await registerTestAgent(inner, agent)
-      }, { inject: ['tools', 'systemPrompt', 'agents', 'agentTeams'] }))
+      const agent = await announceCatalogAgent(ctx, session, ['tools', 'systemPrompt', 'agents', 'agentTeams'])
       await ctx.agentTeams.setEnabled(agent, true)
       await ctx.plugin(ToolTeam)
       catalogChildScopes.set(ctx, agent)
