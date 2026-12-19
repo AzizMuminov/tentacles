@@ -57,6 +57,10 @@ A hired agent submits `{ summary, files, evidence }` to `hand_in`, and the call 
 
 With `review.judgeTeam`, every accepted hand-in is followed by a second fresh critic that judges the hirer's own whole result against the hirer's own task, and the hirer reads that verdict in the hand-in message. One such judgement runs at a time for one hirer. Hand-ins accepted while it runs are judged together by the next one.
 
+With `review.atEnd` above 0, an agent nobody hired is judged where it would end a turn while no agent of its subagent tree is at work. A critic judges its result as it stands against its task, as `review` does, and is given the agent's closing reply in place of a summary. On "not reached" the agent reads the judgement in a user-role message with the source kind `hire-end` and the same turn continues. On "reached", or where no critic gives a verdict, the turn ends; the missing verdict is logged as a warning. `review.atEnd` is the number of such judgements that keep the agent at work, and the count starts again when the agent's user writes to it.
+
+With `review.picturesDir`, every critic may name the pictures it took of the result and other files it made that show it, at most `review.picturesKeep`; a critic that names none is asked nothing more. After each verdict they are copied to a folder of their own under `review.picturesDir`: `<agent name>/<review number>-<reached|open>/` for an agent's own work and `<hirer name>/whole-<number>-<reached|open>/` for a hirer's whole result, each with a `PICTURES.md` that lists every copy and what it shows. The next critic of the same work is given that folder and is asked to make the same of the result as it is now and open old and new together. A named file that does not exist or is larger than `review.picturesMaxBytes` is left out, and `PICTURES.md` names it when the review keeps another file; the verdict stands. A relative path a critic names is read from the process's working directory; a picture is kept from any path, every other file only from inside that directory. With `review.userNotes`, every critic is also given the content of that file as what the user said after seeing the result: the file as it stands when the critic starts, the end of it when it is longer than `maxHandoffChars`.
+
 ### Goal lists
 
 With `goalLists: true`, `hire` takes a required `goals` array beside `task`. The goals are reached one at a time and in order, each by a fresh agent in the hired role. That agent is given its goal, the hirer's `task`, the goals after its own, and an account of each goal reached before it. The agent for the next goal starts when a critic finds a goal reached, in one of two ways:
@@ -101,10 +105,15 @@ A plugin without a bundle patch mounts through `cordis.yml` rows. This row regis
 |---|---|---|
 | `subagentProvider` | `spawn` | Subagent provider that starts hired agents and critics. |
 | `roles` | none | Roles a caller may hire. Each has `id`, `description`, `agentPreset`, and optionally `provider` with `model`, or `models`. |
-| `review` | none | Review policy: `agentPreset` and `maxRounds` are required; `provider` with `model`, `judgeTeam`, `handIn` and `renewRounds` are optional. |
+| `review` | none | Review policy: `agentPreset` and `maxRounds` are required; `provider` with `model`, `judgeTeam`, `handIn`, `renewRounds`, `atEnd`, `picturesDir`, `picturesKeep`, `picturesMaxBytes` and `userNotes` are optional. |
 | `review.judgeTeam` | `false` | Judge the hirer's whole result after each accepted hand-in. |
 | `review.handIn` | `true` | Register `hand_in`. Set `false` in a scope whose agents nobody hired. |
 | `review.renewRounds` | `false` | Give an agent new rounds when its hirer has written since its last closed hand-in. |
+| `review.atEnd` | `0` | How many times a critic's "not reached" keeps an agent nobody hired at work where it would end a turn. `0` never judges there. |
+| `review.picturesDir` | none | Absolute folder in which the pictures critics take of a result, and other files they make that show it, are kept for the next critic of the same work. Unset: no file is asked for or kept. |
+| `review.picturesKeep` | `6` | Most files kept of one review. |
+| `review.picturesMaxBytes` | `4194304` | Largest file kept, in bytes. |
+| `review.userNotes` | none | Absolute path of a file with what the user said after seeing the result; every critic is given its content. |
 | `goalLists` | `false` | Take an ordered `goals` array with every hire. |
 | `partners` | none | Names of agents started beside an agent nobody hired. |
 | `withholdReview` | `false` | Hide the `review` and `hand_in` tools of an outer instance from this instance's scope. |

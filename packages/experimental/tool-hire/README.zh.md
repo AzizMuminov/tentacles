@@ -57,6 +57,10 @@ kind: "package-reference"
 
 设置了 `review.judgeTeam` 时，每次提交被接受后，会有第二个全新的 critic 对照雇用方自己的任务评判雇用方自己的整体成果，雇用方在提交消息中读到该裁决。对同一个雇用方，同一时间只运行一次这样的评判。评判运行期间被接受的提交由下一次评判一并评判。
 
+`review.atEnd` 大于 0 时，无人雇用的 agent 在即将结束一个回合、且其 subagent 树中没有 agent 在工作时接受评判。critic 像 `review` 那样对照该 agent 的任务评判其当前成果，并以该 agent 的结束回复代替摘要。裁决为“未达到”时，该 agent 在一条来源类型为 `hire-end` 的用户角色消息中读到评判，同一回合继续。裁决为“已达到”或没有 critic 给出裁决时，回合结束；缺失的裁决记录为一条警告日志。`review.atEnd` 是这类评判让该 agent 继续工作的次数，该 agent 的用户再次给它写消息后重新计数。
+
+设置了 `review.picturesDir` 时，每个 critic 都可以列出它为成果拍下的图片以及它制作的、能展示成果的其他文件，最多 `review.picturesKeep` 个；没有列出任何文件的 critic 不会再被追问。每次裁决之后，这些图片被复制到 `review.picturesDir` 下各自的文件夹：agent 自己的工作放在 `<agent 名称>/<评审序号>-<reached|open>/`，雇用方的整体成果放在 `<雇用方名称>/whole-<序号>-<reached|open>/`，每个文件夹都有一个 `PICTURES.md`，列出每份副本及其展示的内容。同一工作的下一个 critic 会得到该文件夹，并被要求对当前成果制作同样的内容，把新旧一起打开。所列文件不存在或大于 `review.picturesMaxBytes` 时被略去，该次评审保存了其他文件时 `PICTURES.md` 会列出它；裁决不变。critic 给出的相对路径从进程的工作目录读取；图片可以来自任何路径，其他文件只能来自该目录之内。设置了 `review.userNotes` 时，每个 critic 还会得到该文件的内容，作为用户看到成果之后所说的话：critic 启动时文件的当前内容，长于 `maxHandoffChars` 时取其末尾。
+
 ### 目标列表
 
 设置 `goalLists: true` 时，`hire` 在 `task` 之外接受一个必填的 `goals` 数组。目标按顺序逐个达成，每个目标由一个以受雇角色启动的全新 agent 负责。该 agent 拿到自己的目标、雇用方的 `task`、排在它之后的目标，以及此前每个已达成目标的说明。critic 认定一个目标已达成时，下一个目标的 agent 启动，方式有两种：
@@ -101,10 +105,15 @@ kind: "package-reference"
 |---|---|---|
 | `subagentProvider` | `spawn` | 启动受雇 agent 和 critic 的 subagent 提供方。 |
 | `roles` | 无 | 调用方可以雇用的角色。每个角色有 `id`、`description`、`agentPreset`，并可选地带 `provider` 与 `model`，或 `models`。 |
-| `review` | 无 | 评审策略：`agentPreset` 和 `maxRounds` 必填；`provider` 与 `model`、`judgeTeam`、`handIn` 和 `renewRounds` 可选。 |
+| `review` | 无 | 评审策略：`agentPreset` 和 `maxRounds` 必填；`provider` 与 `model`、`judgeTeam`、`handIn`、`renewRounds`、`atEnd`、`picturesDir`、`picturesKeep`、`picturesMaxBytes` 和 `userNotes` 可选。 |
 | `review.judgeTeam` | `false` | 每次提交被接受后评判雇用方的整体成果。 |
 | `review.handIn` | `true` | 注册 `hand_in`。在其 agent 无人雇用的作用域中设为 `false`。 |
 | `review.renewRounds` | `false` | 雇用方在 agent 上一次提交结束之后写过消息时，给该 agent 新的评审轮。 |
+| `review.atEnd` | `0` | 无人雇用的 agent 即将结束回合时，critic 的“未达到”让它继续工作的次数。`0` 表示不在此处评判。 |
+| `review.picturesDir` | 无 | 绝对路径的文件夹，保存 critic 为成果拍下的图片以及它制作的、能展示成果的其他文件，供同一工作的下一个 critic 使用。未设置时不要求也不保存任何文件。 |
+| `review.picturesKeep` | `6` | 一次评审最多保存的文件数。 |
+| `review.picturesMaxBytes` | `4194304` | 保存的文件的最大字节数。 |
+| `review.userNotes` | 无 | 一个文件的绝对路径，其中是用户看到成果之后所说的话；每个 critic 都会得到其内容。 |
 | `goalLists` | `false` | 每次雇用都接受一个有序的 `goals` 数组。 |
 | `partners` | 无 | 在无人雇用的 agent 旁启动的 agent 的名称。 |
 | `withholdReview` | `false` | 在本实例的作用域内隐藏外层实例的 `review` 和 `hand_in` 工具。 |

@@ -1,8 +1,12 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineContentToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -19,6 +23,7 @@ import type {
 } from '@deepseek-ai/dsh-subagent'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as toolHire from '../src/index.ts'
+import { storePictures } from '../src/pictures.ts'
 
 const contexts = new Set<Context>()
 afterEach(async () => {
@@ -2570,6 +2575,168 @@ describe('dsh-tool-hire: a review an agent asks for', () => {
   })
 })
 
+/** The first words of the message that keeps an agent nobody hired at work at the end of a turn. */
+const AT_END = 'Your last reply would have ended your work on your task. Before it did, a critic judged your result as it stands against your task, going by that reply. Your work goes on from what the critic found.'
+
+/** Record a reply of `agent` in its conversation, as the agent loop does. */
+function reply(agent: Agent, words: string): void {
+  agent.session.append('assistant/message', {
+    turn: 1, step: 1, stream: [],
+    message: createAssistantMessage({ content: [{ type: 'text', text: words }], source: { provider: 'test', model: 'test' } }),
+  }, { surfaceOp: 'append' })
+}
+
+/** Reach the point where `agent` would end a turn, and return the texts it was sent back to work with. */
+async function endTurn(ctx: Context, agent: Agent, signal = idleSignal): Promise<{ text: string; source: unknown }[]> {
+  const steered: { text: string; source: unknown }[] = []
+  const steer = vi.spyOn(agent, 'steer').mockImplementation((message) => {
+    steered.push({ text: message.content.map(block => block.type === 'text' ? block.text : '').join(''), source: message.source })
+    agent.session.append('user/message', message, { surfaceOp: 'append' })
+  })
+  try {
+    await agentEvents(ctx, agent).serial('agent/turn-stopping', { turn: 1, signal })
+  } finally {
+    steer.mockRestore()
+  }
+  return steered
+}
+
+describe('dsh-tool-hire: a judgement where an agent nobody hired would end its turn', () => {
+  const AT_END_REVIEW = { ...REVIEW, handIn: false, atEnd: 2 }
+
+  it('judges the result from the closing reply and sends the agent back to work while the goal is not reached', async () => {
+    const { ctx, provider } = await setup([verdict(false, ['The yard: add wear.']), verdict(true)], { config: { review: AT_END_REVIEW } })
+    const lead = await liveLead(ctx, ['Make the yard scene.'])
+    asHired(ctx, { root: true })
+    reply(lead, 'Starting on the yard.')
+    reply(lead, '  The yard is done: see yard/index.html.  ')
+
+    const first = await endTurn(ctx, lead)
+
+    expect(provider.requests[0]!.label).toBe('look at the work of lead')
+    expect(provider.prompt(0)).toContain('You are the critic of work that agent "lead" has just ended with the reply below. Nobody has judged that work yet.')
+    expect(provider.prompt(0)).toContain('The reply the worker ended its work with:\nThe yard is done: see yard/index.html.')
+    expect(provider.prompt(0)).not.toContain('asked for this look itself')
+    expect(first).toEqual([{
+      source: { kind: 'hire-end', form: 'notice', summary: 'result judged not reached at the end of a turn' },
+      text: [
+        AT_END,
+        'A critic looked at your work as it stands: it does not reach the goal of your task yet.',
+        onePointLines('the critic', false),
+        'What the critic asks you to change, most important first:\n- The yard: add wear.',
+        'What the critic judged from:\n(none)',
+        'Nobody else was told.',
+      ].join('\n\n'),
+    }])
+
+    // The second critic finds the goal reached: the turn ends, and the critic had the first verdict to go by.
+    expect(await endTurn(ctx, lead)).toEqual([])
+    expect(provider.requests).toHaveLength(2)
+    expect(provider.prompt(1)).toContain('The yard: add wear.')
+  })
+
+  it('keeps an agent at work no more often than configured, and counts again once its user has written', async () => {
+    const short = verdict(false, ['The yard: add wear.'])
+    const { ctx, provider } = await setup([short, short, short], { config: { review: { ...AT_END_REVIEW, atEnd: 1 } } })
+    const lead = await liveLead(ctx, ['Make the yard scene.'])
+    asHired(ctx, { root: true })
+    reply(lead, 'The yard is done.')
+
+    expect(await endTurn(ctx, lead)).toHaveLength(1)
+    expect(await endTurn(ctx, lead)).toEqual([])
+    expect(provider.requests).toHaveLength(1)
+
+    lead.session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Make the gate wider too.' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    expect(await endTurn(ctx, lead)).toHaveLength(1)
+    expect(provider.requests).toHaveLength(2)
+  })
+
+  it('judges the whole result of an agent that hired as ended, and lists that judgement for the next critic', async () => {
+    const prepared = await setup([verdict(false, ['The yard: add wear.']), verdict(false, ['The yard: add wear.'])], {
+      config: { goalLists: true, review: { ...AT_END_REVIEW, judgeTeam: true } },
+    })
+    const { ctx, provider } = prepared
+    const lead = await liveLead(ctx, ['Make the yard scene.'])
+    asHired(ctx, { root: true })
+    vi.spyOn(ctx.subagents, 'startActivation').mockImplementation((spec) => {
+      if (spec.delivery === 'caller') return provider.activate(spec)
+      childCounter += 1
+      return Promise.resolve({
+        childId: brandString<SessionId>(`at-end-hire-${childCounter}`),
+        name: spec.name ?? 'walls',
+        result: Promise.resolve<SubagentResult>({ output: [], stopReason: 'completed' }),
+        dispose: () => Promise.resolve(),
+      })
+    })
+    const hired = await execute(ctx, 'hire', { role: 'worker', name: 'walls', task: 'Build the walls.', goals: ['The walls stand.'] }, { agent: lead })
+    expect(hired.isError).toBe(false)
+    await settle()
+    reply(lead, 'Everything is built and packed.')
+
+    const first = await endTurn(ctx, lead)
+
+    expect(provider.requests[0]!.label).toBe('judgement of the whole result of lead')
+    expect(provider.prompt(0)).toContain([
+      '"lead" has just ended its work on the task with the reply below, and nobody has judged the whole result as it now stands. Where you find the goal not reached, it goes on working from your report.',
+      'The reply "lead" ended its work with:\nEverything is built and packed.',
+    ].join('\n\n'))
+    expect(first).toHaveLength(1)
+    expect(first[0]!.text.startsWith(`${AT_END}\n\n${WHOLE} it does not reach the goal of your task yet.`)).toBe(true)
+
+    const second = await endTurn(ctx, lead)
+
+    expect(provider.prompt(1)).toContain('Earlier judgements of this same whole result, oldest first, each made by a critic like you: not reached (after an end of the work).')
+    expect(second[0]!.text).toContain('Judgements of your whole result so far, oldest first: not reached (after an end of the work), not reached (after an end of the work).')
+  })
+
+  it('leaves the turn alone while agents are at work under it, for a hired agent, and where the setting is off', async () => {
+    const { ctx, provider, agent } = await setup([verdict(false)], { config: { review: AT_END_REVIEW } })
+    const lead = await liveLead(ctx, ['Make the yard scene.'])
+    asHired(ctx, { root: true })
+    reply(lead, 'The yard is done.')
+    reply(agent, 'The roof is done.')
+    const capacity = vi.spyOn(ctx.subagents, 'capacityOf').mockReturnValue({ running: 1, limit: 8 })
+
+    expect(await endTurn(ctx, lead)).toEqual([])
+    capacity.mockRestore()
+    expect(await endTurn(ctx, agent)).toEqual([])
+    expect(provider.requests).toHaveLength(0)
+
+    const off = await setup([verdict(false)], { config: { review: { ...REVIEW, handIn: false } } })
+    const other = await liveLead(off.ctx, ['Make the yard scene.'])
+    reply(other, 'The yard is done.')
+    expect(await endTurn(off.ctx, other)).toEqual([])
+    expect(off.provider.requests).toHaveLength(0)
+  })
+
+  it('lets the turn end where no critic gives a verdict, and passes a cancellation on', async () => {
+    const { ctx, provider } = await setup([{ stopReason: 'completed' }, { running: true }], { config: { review: AT_END_REVIEW } })
+    const lead = await liveLead(ctx, ['Make the yard scene.'])
+    asHired(ctx, { root: true })
+    reply(lead, 'The yard is done.')
+    const warned = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+
+    expect(await endTurn(ctx, lead)).toEqual([])
+    expect(provider.requests).toHaveLength(1)
+    expect(warned).toHaveBeenCalledWith('tool-hire: no critic gave a verdict on the result of lead at the end of its turn')
+
+    const cancel = new AbortController()
+    const ending = endTurn(ctx, lead, cancel.signal)
+    await settle()
+    cancel.abort(new Error('the turn was cancelled'))
+    await expect(ending).rejects.toThrow()
+  })
+
+  it('rejects a count that is not a whole number from 0 up', () => {
+    expect(() => new toolHire.Config({ review: { ...REVIEW, atEnd: -1 } })).toThrow()
+    expect(() => new toolHire.Config({ review: { ...REVIEW, atEnd: 1.5 } })).toThrow()
+    expect(new toolHire.Config({ review: { ...REVIEW, atEnd: 3 } }).review?.atEnd).toBe(3)
+  })
+})
+
 describe('dsh-tool-hire: agents started beside the first', () => {
   /** What `agent` reads about the agents that hold its task with it: empty for none, undefined once nothing provides it. */
   const noteOf = async (ctx: Context, agent: Agent): Promise<string | undefined> =>
@@ -2902,9 +3069,160 @@ describe('dsh-tool-hire: configuration', () => {
     expect(hiringOnly.ownCallsNoticeEvery).toBeUndefined()
     expect(hiringOnly.partners).toEqual([])
     expect(hiringOnly.withholdReview).toBe(false)
-    expect(new toolHire.Config({ review: REVIEW }).review).toEqual({ ...REVIEW, judgeTeam: false, renewRounds: false, handIn: true })
+    expect(new toolHire.Config({ review: REVIEW }).review)
+      .toEqual({ ...REVIEW, judgeTeam: false, renewRounds: false, handIn: true, atEnd: 0, picturesKeep: 6, picturesMaxBytes: 4_194_304 })
     // @ts-expect-error -- the missing maxRounds is the rejected case
     expect(() => new toolHire.Config({ review: { agentPreset: 'critic' } })).toThrow()
     expect(new toolHire.HireError('x', 'HIRE_TEAM_FULL').name).toBe('HireError')
+  })
+})
+
+describe('dsh-tool-hire: critics\' pictures and the user\'s words', () => {
+  const folders: string[] = []
+  afterEach(async () => {
+    for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true })
+  })
+
+  /** A folder holding the picture a scripted critic names, with the path of that picture. */
+  async function shots(): Promise<{ root: string; shot: string }> {
+    const root = await mkdtemp(join(tmpdir(), 'tool-hire-pictures-'))
+    folders.push(root)
+    const shot = join(root, 'roof-street.png')
+    await writeFile(shot, 'png')
+    return { root, shot }
+  }
+
+  /** A verdict that names pictures beside its one point. */
+  function shown(reached: boolean, pictures: unknown): Step {
+    return { structured: { points: [onePoint(reached)], fixes: reached ? [] : ['Add a ridge cap.'], blockers: [], evidence: [], pictures } }
+  }
+
+  it('asks a critic for pictures only where a picture folder is set', async () => {
+    const { root } = await shots()
+    const plain = await setup([verdict(true)])
+    asHired(plain.ctx)
+    await execute(plain.ctx, 'hand_in', HAND, { agent: plain.agent })
+    expect(plain.provider.requests[0]!.outputSchema?.properties).not.toHaveProperty('pictures')
+    expect(plain.provider.prompt(0)).not.toContain('What the user said')
+
+    const kept = await setup([verdict(true)], { config: { review: { ...REVIEW, picturesDir: join(root, 'kept'), picturesKeep: 4 } } })
+    asHired(kept.ctx)
+    await execute(kept.ctx, 'hand_in', HAND, { agent: kept.agent })
+    expect(kept.provider.requests[0]!.outputSchema?.properties?.['pictures']).toMatchObject({
+      type: 'array',
+      description: 'The pictures you took of the result while judging, and other files you made that show it, at most 4 in all: for each its path and, in a few words, what it shows and from where. Leave it out when you made none.',
+    })
+  })
+
+  it('keeps the pictures of a review and points the next critic of the same work to them', async () => {
+    const { root, shot } = await shots()
+    const picturesDir = join(root, 'kept')
+    const { ctx, provider, agent } = await setup([
+      shown(false, [{ path: shot, shows: 'the roof\n from the street' }, { path: join(root, 'gone.png'), shows: 'nothing' }, 'not an entry']),
+      verdict(true),
+    ], { config: { review: { ...REVIEW, picturesDir } } })
+    asHired(ctx)
+
+    await execute(ctx, 'hand_in', HAND, { agent })
+
+    const folder = join(picturesDir, 'lead', 'roof', '1-open')
+    expect((await readdir(folder)).sort()).toEqual(['PICTURES.md', 'roof-street.png'])
+    expect(await readFile(join(folder, 'PICTURES.md'), 'utf8')).toBe(`- roof-street.png: the roof from the street\nLeft out: ${join(root, 'gone.png')}: no such file\n`)
+    expect(provider.prompt(0)).not.toContain('of this work from before')
+
+    await execute(ctx, 'hand_in', HAND, { agent })
+
+    expect(provider.prompt(1)).toContain([
+      `Pictures and files of this work from before, kept by the review before this one (goal not reached) in \`${folder}/\`:`,
+      '- roof-street.png: the roof from the street',
+      'Take the same pictures, or make the same files, of the result as it is now and open old and new together, pair by pair. For each point they show something of, say in what you found what differs from before, and whether it is better, the same or worse.',
+    ].join('\n'))
+    expect(await readdir(join(picturesDir, 'lead', 'roof'))).toEqual(['1-open'])
+  })
+
+  it('leaves the verdict as it is, and the next critic unasked, when a critic names no file or none that can be kept', async () => {
+    const { root } = await shots()
+    const picturesDir = join(root, 'kept')
+    const { ctx, provider, agent } = await setup(
+      [verdict(false), shown(false, [{ path: join(root, 'gone.csv'), shows: 'the table' }]), verdict(true)],
+      { config: { review: { ...REVIEW, picturesDir } } },
+    )
+    asHired(ctx)
+
+    for (const round of [1, 2]) {
+      const handed = await execute(ctx, 'hand_in', HAND, { agent })
+      expect(handed.isError).toBe(false)
+      if (handed.isError) throw new Error('expected the hand-in to succeed')
+      expect(handed.value).toMatchObject({ status: 'fix', round })
+    }
+    await expect(readdir(picturesDir)).rejects.toThrow()
+
+    await execute(ctx, 'hand_in', HAND, { agent })
+    expect(provider.prompt(1)).not.toContain('of this work from before')
+    expect(provider.prompt(2)).not.toContain('of this work from before')
+  })
+
+  it('keeps a file that is no picture from inside the working folder only', async () => {
+    const { root, shot } = await shots()
+    const outside = await mkdtemp(join(tmpdir(), 'tool-hire-outside-'))
+    folders.push(outside)
+    await writeFile(join(root, 'residuals.csv'), 'x,y\n')
+    await writeFile(join(outside, 'secret.txt'), 'secret')
+    await writeFile(join(outside, 'plot.png'), 'png')
+
+    const stored = await storePictures({
+      from: root,
+      to: join(root, 'kept'),
+      pictures: [
+        { path: 'residuals.csv', shows: 'the residuals of the fit' },
+        { path: join(outside, 'secret.txt'), shows: 'a file elsewhere' },
+        { path: join(outside, 'plot.png'), shows: 'the fit, plotted' },
+        { path: shot, shows: 'the roof' },
+      ],
+      keep: 6,
+      maxBytes: 100,
+    })
+
+    expect(stored.kept).toEqual([
+      { file: 'residuals.csv', shows: 'the residuals of the fit' },
+      { file: 'plot.png', shows: 'the fit, plotted' },
+      { file: 'roof-street.png', shows: 'the roof' },
+    ])
+    expect(stored.skipped).toEqual([`${join(outside, 'secret.txt')}: a file that is not a picture is kept only from inside the working folder`])
+    expect((await readdir(join(root, 'kept'))).sort()).toEqual(['PICTURES.md', 'plot.png', 'residuals.csv', 'roof-street.png'])
+  })
+
+  it('gives every critic what the user said after seeing the result, the end of it when it is long', async () => {
+    const { root, shot } = await shots()
+    const userNotes = join(root, 'USER.md')
+    const { ctx, provider, agent } = await setup(
+      [verdict(true), shown(true, [{ path: shot, shows: 'the whole house' }]), verdict(true), verdict(true), verdict(false)],
+      { config: { review: { ...REVIEW, judgeTeam: true, userNotes, picturesDir: join(root, 'kept') }, maxHandoffChars: 200 } },
+    )
+    await liveLead(ctx, ['Build the east wing.'], BOSS)
+    asHired(ctx)
+
+    await execute(ctx, 'hand_in', HAND, { agent })
+    expect(provider.prompt(0)).not.toContain('What the user said')
+
+    await writeFile(userNotes, '- 14:20, about "whole": The roofs are too flat.\n')
+    await execute(ctx, 'hand_in', HAND, { agent })
+
+    const said = 'What the user said after seeing the result, word for word:\n- 14:20, about "whole": The roofs are too flat.'
+    expect(provider.prompt(2)).toContain(said)
+    expect(provider.prompt(3)).toContain(said)
+    expect(provider.prompt(3)).toContain(`Pictures and files of this work from before, kept by the newest earlier judgement of this whole result that kept any in \`${join(root, 'kept', 'lead', 'whole-1-reached')}/\`:\n- roof-street.png: the whole house\nTake the same pictures, or make the same files,`)
+
+    await writeFile(userNotes, `${'old words. '.repeat(40)}The newest words.`)
+    await execute(ctx, 'review', LOOK, { agent })
+    expect(provider.prompt(4)).toContain('What the user said after seeing the result, word for word:\n… [earlier part left out]\n')
+    expect(provider.prompt(4)).toContain('old words. The newest words.\n\n')
+  })
+
+  it('refuses a picture folder or a notes file that is not an absolute path', async () => {
+    await expect(setup([], { config: { review: { ...REVIEW, picturesDir: 'pictures' } } })).rejects.toThrow('review.picturesDir must be an absolute path')
+    await expect(setup([], { config: { review: { ...REVIEW, userNotes: 'USER.md' } } })).rejects.toThrow('review.userNotes must be an absolute path')
+    expect(() => new toolHire.Config({ review: { ...REVIEW, picturesKeep: 0 } })).toThrow()
+    expect(() => new toolHire.Config({ review: { ...REVIEW, picturesMaxBytes: 1.5 } })).toThrow()
   })
 })

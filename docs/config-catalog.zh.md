@@ -5919,6 +5919,34 @@ export interface ReviewConfig {
    * (default false).
    */
   renewRounds?: boolean
+  /**
+   * How many times a critic's verdict keeps an agent nobody hired at work when it would end a turn (default 0:
+   * never). Such an agent's turn end is where its work ends for its user, and nobody reviews it. With a count,
+   * each time the agent would end a turn while no agent it hired is at work, a critic first judges its result as
+   * it stands against its task, as the review tool does, from the agent's closing words. On "not reached" the
+   * agent reads that judgement in the same turn and goes on working; on "reached", or where no critic gives a
+   * verdict, the turn ends. The count starts again when the agent's user writes to it.
+   */
+  atEnd?: number
+  /**
+   * Absolute folder in which the pictures critics take of a result, and other files they make that show it, are
+   * kept. With it, every critic may name such files, at most `picturesKeep`; they are copied to a folder of their
+   * own per review, and the next critic of the same work is pointed to them to set the result beside. A critic
+   * that names none is asked nothing more. A relative path a critic names is read from the process's working
+   * directory; a picture is kept from any path, every other file only from inside that directory. Unset: no file
+   * is asked for or kept.
+   */
+  picturesDir?: string
+  /** Most files kept of one review (default 6). Needs `picturesDir`. */
+  picturesKeep?: number
+  /** Largest file kept, in bytes (default 4194304). Needs `picturesDir`. */
+  picturesMaxBytes?: number
+  /**
+   * Absolute path of a file holding what the user said after seeing the result. Every critic reads it as it
+   * stands when the critic starts, the end of it when it is longer than `maxHandoffChars`. Unset, or while the
+   * file does not exist: critics are given no such words.
+   */
+  userNotes?: string
 }
 
 /** How an agent starts a copy of itself. */
