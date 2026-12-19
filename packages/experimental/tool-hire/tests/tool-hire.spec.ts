@@ -1521,12 +1521,12 @@ describe('dsh-tool-hire: goal lists', () => {
 
     expect(tool.description).toContain([
       'Hire independent agents together in one message.',
-      'The work you hire for is a list of goals, reached one at a time and in order. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.',
+      'The work you hire for is a list of goals, reached one at a time and in order. Parts of your work that can be made side by side are not one list: hire for each of them separately. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.',
       'Roles:\n- worker: Builds one piece and hands it in.',
     ].join('\n\n'))
     expect(tool.parameters).toMatchObject({
       properties: {
-        task: { description: 'What the work is for, and what every agent that works on it must know: what exists already, what is fixed, what to read or look at, which files are its own and which belong to others. The agent of each goal is given it whole.' },
+        task: { description: 'What the work is for, and what every agent that works on it must know: the result it answers for, what exists already, what is fixed, what to read or look at, where it writes and what belongs to others. The agent of each goal is given it whole.' },
         goals: {
           type: 'array',
           items: { type: 'string' },

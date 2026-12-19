@@ -1703,14 +1703,14 @@ export function apply(ctx: Context, config: Config): void {
     const hire = resolved.goalLists
       ? defineTool({
         name: resolved.hireToolName,
-        description: description('The work you hire for is a list of goals, reached one at a time and in order. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. '
+        description: description('The work you hire for is a list of goals, reached one at a time and in order. Parts of your work that can be made side by side are not one list: hire for each of them separately. A fresh agent in the role works on each goal: it is given your task, that one goal and an account of how each goal before it was reached, and nothing else of the work on them. '
           + 'The agent for the next goal starts by itself when a critic finds a goal reached, and a message tells you each time. A critic finds that from the hand-in of the goal\'s agent, or, when that agent hired agents itself, from its whole result once none of them is still at work: the goal then ends there, and that agent and the agents under it are stopped. A goal that is not found reached stops the list, and its message says so. Each time a goal is reached, a critic also judges your own whole result as it stands, and the message carries what it found.\n\n'),
         parameters: {
           ...who,
           task: {
             type: 'string',
             required: true,
-            description: 'What the work is for, and what every agent that works on it must know: what exists already, what is fixed, what to read or look at, which files are its own and which belong to others. The agent of each goal is given it whole.',
+            description: 'What the work is for, and what every agent that works on it must know: the result it answers for, what exists already, what is fixed, what to read or look at, where it writes and what belongs to others. The agent of each goal is given it whole.',
           },
           goals: {
             type: 'array',
@@ -1733,7 +1733,7 @@ export function apply(ctx: Context, config: Config): void {
           task: {
             type: 'string',
             required: true,
-            description: 'The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, which files are its own and which belong to others. How to reach the goal is the agent\'s to decide.',
+            description: 'The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, where it writes and what belongs to others. How to reach the goal is the agent\'s to decide.',
           },
         },
         output,

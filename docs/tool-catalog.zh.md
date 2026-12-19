@@ -2226,7 +2226,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
     },
     "task": {
       "type": "string",
-      "description": "The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, which files are its own and which belong to others. How to reach the goal is the agent's to decide."
+      "description": "The goal the agent is to reach and what that goal is for, with what the agent must know to reach it: what exists already, what is fixed, where it writes and what belongs to others. How to reach the goal is the agent's to decide."
     }
   },
   "required": [
