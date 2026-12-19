@@ -35,6 +35,8 @@ kind: "package-reference"
 
 初始内容止于父级最后一个已完成的轮次。subagent 启动时，父级当前的工具调用轮次仍在进行，因此该进行中的轮次绝不会被包含；在第一个已完成轮次之前，初始内容为空，子 agent 的行为与全新 spawn 相同。
 
+设置 `cut: step` 时，初始内容还包含父级尚未结束的轮次中、父级正在生成的回复之前的部分：该轮次中每个已完成的步骤，但不含发出工具调用的那条回复。subagent 运行时在子级日志中用 forked 的步骤结束与轮次结束事件收束这一未结束的轮次。它适用于在一个很长的轮次中启动自身副本的 agent；在父级的第一个轮次之前，初始内容为空。
+
 ### 最小配置
 
 先加载 subagent 服务与本后端，再配置一个委派工具。此组合暴露由 fork 支撑的 `subagent` 工具：
@@ -50,6 +52,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `providerName` | `fork` | 注册到 `ctx.subagents` 的提供方名称 |
+| `cut` | `turn` | 种子的结束位置：`turn` 为父级最后一个已完成的轮次，`step` 为父级正在生成的回复之前 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-subagent-fork-in-process)是每个受支持字段及其 JSDoc 的穷尽式真源。
 

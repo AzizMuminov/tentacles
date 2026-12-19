@@ -5165,10 +5165,17 @@ export interface Config {
 - `source`: [`packages/subagent/subagent-fork-in-process/src/index.ts`](../packages/subagent/subagent-fork-in-process/src/index.ts)
 
 ```ts config-catalog
-/** Config: the registry name to register the provider under. */
+/** Config: the registry name to register the provider under and where the inherited history ends. */
 export interface Config {
   /** Provider name on `ctx.subagents` (default `fork`). */
   providerName: string
+  /**
+   * Where the inherited history ends (default `turn`). `turn`: at the parent's last completed turn,
+   * so a parent still inside its first turn passes nothing on. `step`: before the parent's in-flight
+   * assistant message, so a child started from a tool call inherits everything the parent's model
+   * had been sent when it wrote that message.
+   */
+  cut?: 'turn' | 'step'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-subagent-fork-in-process -->
