@@ -16,14 +16,16 @@ The tree works by three rules:
 
 ### What this repository adds to DeepSeek Harness
 
-- [`tool-hire`](packages/experimental/tool-hire/README.md) holds the `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent.
+- [`tool-hire`](packages/experimental/tool-hire/README.md) holds the `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent. When configured, a `clone` tool starts a copy of the caller with one task.
+- [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) runs teams that work from a plan folder. `submit_plan` checks the plan and gives each team's goals, in order, to fresh managers; `handover` gives a result, with the maker's own check, to a fresh judge.
 - The [subagent runtime](packages/subagent/subagent/README.md) keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)).
 - [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) searches the web through OpenRouter, for deployments that reach their models there.
 - The launch setting [`DSH_HTTP2=off`](apps/cli/reference/README.md) gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once.
+- The browser setting [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.md) closes an agent's browser after a set time without a browser tool call.
 
 ### State
 
-Tentacles is unfinished. The hire tool and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on one kind of job, building a browser game from a short written task, with about 45 agents at work at once.
+Tentacles is unfinished. The hire tool, the planned teams and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on two kinds of job: building a browser game from a short written task, with about 45 agents at work at once, and building a 3D scene in Blender from a photograph. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep.
 
 The rest of this page is the DeepSeek Harness README.
 
