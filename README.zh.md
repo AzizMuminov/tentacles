@@ -2,7 +2,20 @@
   <img src="docs/assets/tentacles/octopus.png" alt="紫色像素风章鱼，八条触手各搭在一台笔记本电脑的键盘上" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">基于 subagent、嵌套最多 10 层的 LLM 编排器，仍在开发中。<br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。</p>
+<p align="center"><b>基于 subagent、嵌套最多 10 层的 LLM 编排器。</b><br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/status-work_in_progress-orange?style=flat-square" alt="状态：开发中">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4D6BFE?style=flat-square" alt="构建于 DeepSeek Harness 之上"></a>
+  <img src="https://img.shields.io/badge/agent_tree-up_to_10_levels-7B4FD6?style=flat-square" alt="agent 树：最多 10 层">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript：strict">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat-square" alt="许可证：MIT"></a>
+</p>
+<p align="center">
+  <a href="#tentacles-是什么">Tentacles 是什么</a> ·
+  <a href="#本仓库在-deepseek-harness-之上增加的内容">本仓库增加的内容</a> ·
+  <a href="#现状">现状</a> ·
+  <a href="#deepseek-harness">DeepSeek Harness</a>
+</p>
 
 ## Tentacles 是什么
 
@@ -14,14 +27,29 @@ Tentacles 把一项大型工作交给一棵由语言模型 agent 组成的树，
 - **工作由没有做这项工作的 agent 评判。** 受雇 agent 把工作提交给一个全新的 critic（评审者）。critic 逐字读取雇用方写下的任务，并评判成果本身，而不是该 agent 对成果的陈述。它认为有问题的内容返回给做这项工作的 agent，如此进行规定的轮数，之后雇用方收到成果和裁决。
 - **由模型决定，而不是脚本。** 没有脚本规定雇用谁、何时雇用、为什么雇用。每条规则只涉及一个雇用方和它雇用的 agent，因此同样的规则适用于任意规模的树。
 
+```mermaid
+flowchart TD
+    job([Job]) --> root[Agent that receives the job]
+    root -- hires a team --> m1[Team manager]
+    root -- hires one agent --> a1[Agent]
+    m1 -- hires --> a2[Agent]
+    m1 -- hires a team --> m2[Team manager]
+    m2 -- hires --> a3[Agent]
+    a2 -. hands in .-> c{{Fresh critic}}
+    c -. what is wrong .-> a2
+    c -. result and verdict .-> m1
+```
+
 ### 本仓库在 DeepSeek Harness 之上增加的内容
 
-- [`tool-hire`](packages/experimental/tool-hire/README.zh.md) 提供 `hire`、`hand_in` 和 `review` 工具。雇用方还可以给出目标列表，各目标按顺序达成，每个目标由一个全新的 agent 负责。配置后，`clone` 工具为调用方启动一个带有一项任务的副本。
-- [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.zh.md) 运行按计划文件夹工作的团队。`submit_plan` 检查计划，并把每个团队的目标按顺序交给全新的负责人；`handover` 把一份成果连同制作者自己的检查交给一个全新的评判者（judge）。
-- [subagent 运行时](packages/subagent/subagent/README.zh.md)在某个 agent 启动的 agent 仍要向它报告时保持该 agent 驻留，因此树中间的负责人能收到它们的报告（[决策依据](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.zh.md)）。
-- [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.zh.md) 通过 OpenRouter 搜索 web，供通过 OpenRouter 访问模型的部署使用。
-- 启动设置 [`DSH_HTTP2=off`](apps/cli/reference/README.zh.md) 让每个并发请求各用一条连接，用于几十个 agent 同时调用同一个提供方的运行。
-- 浏览器设置 [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.zh.md) 在一段时间内没有浏览器工具调用时关闭 agent 的浏览器。
+| 部分 | 增加的内容 |
+|---|---|
+| [`tool-hire`](packages/experimental/tool-hire/README.zh.md) | `hire`、`hand_in` 和 `review` 工具。雇用方还可以给出目标列表，各目标按顺序达成，每个目标由一个全新的 agent 负责。配置后，`clone` 工具为调用方启动一个带有一项任务的副本。 |
+| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.zh.md) | 按计划文件夹工作的团队。`submit_plan` 检查计划，并把每个团队的目标按顺序交给全新的负责人；`handover` 把一份成果连同制作者自己的检查交给一个全新的评判者（judge）。 |
+| [subagent 运行时](packages/subagent/subagent/README.zh.md) | 在某个 agent 启动的 agent 仍要向它报告时保持该 agent 驻留，因此树中间的负责人能收到它们的报告（[决策依据](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.zh.md)）。 |
+| [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.zh.md) | 通过 OpenRouter 搜索 web，供通过 OpenRouter 访问模型的部署使用。 |
+| [`DSH_HTTP2=off`](apps/cli/reference/README.zh.md) | 一项启动设置，让每个并发请求各用一条连接，用于几十个 agent 同时调用同一个提供方的运行。 |
+| [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.zh.md) | 一项浏览器设置，在一段时间内没有浏览器工具调用时关闭 agent 的浏览器。 |
 
 ### 现状
 
