@@ -2,7 +2,20 @@
   <img src="docs/assets/tentacles/octopus.png" alt="Purple pixel-art octopus with a tentacle on each of eight laptop keyboards" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">An LLM orchestrator built on subagents nested up to 10 levels deep. Work in progress.<br>Tentacles is built on top of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>, the open-source agent harness developed by DeepSeek AI.</p>
+<p align="center"><b>An LLM orchestrator built on subagents nested up to 10 levels deep.</b><br>Tentacles is built on top of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>, the open-source agent harness developed by DeepSeek AI.</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/status-work_in_progress-orange?style=flat-square" alt="Status: work in progress">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4D6BFE?style=flat-square" alt="Built on DeepSeek Harness"></a>
+  <img src="https://img.shields.io/badge/agent_tree-up_to_10_levels-7B4FD6?style=flat-square" alt="Agent tree: up to 10 levels">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript: strict">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat-square" alt="License: MIT"></a>
+</p>
+<p align="center">
+  <a href="#what-tentacles-is">What Tentacles is</a> ·
+  <a href="#what-this-repository-adds-to-deepseek-harness">What this repository adds</a> ·
+  <a href="#state">State</a> ·
+  <a href="#deepseek-harness">DeepSeek Harness</a>
+</p>
 
 ## What Tentacles is
 
@@ -14,16 +27,33 @@ The tree works by three rules:
 - **Work is judged by an agent that did not do it.** A hired agent hands its work in to a fresh critic. The critic reads the task word for word as the hirer wrote it and judges the result, not the agent's account of it. What it finds wrong returns to the agent that did the work, for a set number of rounds, and the hirer then receives the result together with the verdict.
 - **Models decide, not a script.** No script lays out who is hired, when, or for what. Every rule concerns one hirer and the agents it hired, so the same rules apply to a tree of any size.
 
+```mermaid
+flowchart TD
+    job([Job]) --> root[Agent that receives the job]
+    root -- hires a team --> m1[Team manager]
+    root -- hires one agent --> a1[Agent]
+    m1 -- hires --> a2[Agent]
+    m1 -- hires a team --> m2[Team manager]
+    m2 -- hires --> a3[Agent]
+    a2 -. hands in .-> c{{Fresh critic}}
+    c -. what is wrong .-> a2
+    c -. result and verdict .-> m1
+```
+
 ### What this repository adds to DeepSeek Harness
 
-- [`tool-hire`](packages/experimental/tool-hire/README.md) holds the `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent.
-- The [subagent runtime](packages/subagent/subagent/README.md) keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)).
-- [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) searches the web through OpenRouter, for deployments that reach their models there.
-- The launch setting [`DSH_HTTP2=off`](apps/cli/reference/README.md) gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once.
+| Part | What it adds |
+|---|---|
+| [`tool-hire`](packages/experimental/tool-hire/README.md) | The `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent. When configured, a `clone` tool starts a copy of the caller with one task. |
+| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) | Teams that work from a plan folder. `submit_plan` checks the plan and gives each team's goals, in order, to fresh managers; `handover` gives a result, with the maker's own check, to a fresh judge. |
+| [Subagent runtime](packages/subagent/subagent/README.md) | Keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)). |
+| [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) | Web search through OpenRouter, for deployments that reach their models there. |
+| [`DSH_HTTP2=off`](apps/cli/reference/README.md) | A launch setting that gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once. |
+| [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.md) | A browser setting that closes an agent's browser after a set time without a browser tool call. |
 
 ### State
 
-Tentacles is unfinished. The hire tool and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on one kind of job, building a browser game from a short written task, with about 45 agents at work at once.
+Tentacles is unfinished. The hire tool, the planned teams and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on two kinds of job: building a browser game from a short written task, with about 45 agents at work at once, and building a 3D scene in Blender from a photograph. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep.
 
 The rest of this page is the DeepSeek Harness README.
 

@@ -2,7 +2,20 @@
   <img src="docs/assets/tentacles/octopus.png" alt="紫色像素风章鱼，八条触手各搭在一台笔记本电脑的键盘上" width="256">
 </p>
 <h1 align="center">Tentacles</h1>
-<p align="center">基于 subagent、嵌套最多 10 层的 LLM 编排器，仍在开发中。<br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。</p>
+<p align="center"><b>基于 subagent、嵌套最多 10 层的 LLM 编排器。</b><br>Tentacles 构建于 <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a> 之上，后者是 DeepSeek AI 开发的开源 agent harness。</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/status-work_in_progress-orange?style=flat-square" alt="状态：开发中">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4D6BFE?style=flat-square" alt="构建于 DeepSeek Harness 之上"></a>
+  <img src="https://img.shields.io/badge/agent_tree-up_to_10_levels-7B4FD6?style=flat-square" alt="agent 树：最多 10 层">
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript：strict">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat-square" alt="许可证：MIT"></a>
+</p>
+<p align="center">
+  <a href="#tentacles-是什么">Tentacles 是什么</a> ·
+  <a href="#本仓库在-deepseek-harness-之上增加的内容">本仓库增加的内容</a> ·
+  <a href="#现状">现状</a> ·
+  <a href="#deepseek-harness">DeepSeek Harness</a>
+</p>
 
 ## Tentacles 是什么
 
@@ -14,16 +27,33 @@ Tentacles 把一项大型工作交给一棵由语言模型 agent 组成的树，
 - **工作由没有做这项工作的 agent 评判。** 受雇 agent 把工作提交给一个全新的 critic（评审者）。critic 逐字读取雇用方写下的任务，并评判成果本身，而不是该 agent 对成果的陈述。它认为有问题的内容返回给做这项工作的 agent，如此进行规定的轮数，之后雇用方收到成果和裁决。
 - **由模型决定，而不是脚本。** 没有脚本规定雇用谁、何时雇用、为什么雇用。每条规则只涉及一个雇用方和它雇用的 agent，因此同样的规则适用于任意规模的树。
 
+```mermaid
+flowchart TD
+    job([Job]) --> root[Agent that receives the job]
+    root -- hires a team --> m1[Team manager]
+    root -- hires one agent --> a1[Agent]
+    m1 -- hires --> a2[Agent]
+    m1 -- hires a team --> m2[Team manager]
+    m2 -- hires --> a3[Agent]
+    a2 -. hands in .-> c{{Fresh critic}}
+    c -. what is wrong .-> a2
+    c -. result and verdict .-> m1
+```
+
 ### 本仓库在 DeepSeek Harness 之上增加的内容
 
-- [`tool-hire`](packages/experimental/tool-hire/README.zh.md) 提供 `hire`、`hand_in` 和 `review` 工具。雇用方还可以给出目标列表，各目标按顺序达成，每个目标由一个全新的 agent 负责。
-- [subagent 运行时](packages/subagent/subagent/README.zh.md)在某个 agent 启动的 agent 仍要向它报告时保持该 agent 驻留，因此树中间的负责人能收到它们的报告（[决策依据](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.zh.md)）。
-- [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.zh.md) 通过 OpenRouter 搜索 web，供通过 OpenRouter 访问模型的部署使用。
-- 启动设置 [`DSH_HTTP2=off`](apps/cli/reference/README.zh.md) 让每个并发请求各用一条连接，用于几十个 agent 同时调用同一个提供方的运行。
+| 部分 | 增加的内容 |
+|---|---|
+| [`tool-hire`](packages/experimental/tool-hire/README.zh.md) | `hire`、`hand_in` 和 `review` 工具。雇用方还可以给出目标列表，各目标按顺序达成，每个目标由一个全新的 agent 负责。配置后，`clone` 工具为调用方启动一个带有一项任务的副本。 |
+| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.zh.md) | 按计划文件夹工作的团队。`submit_plan` 检查计划，并把每个团队的目标按顺序交给全新的负责人；`handover` 把一份成果连同制作者自己的检查交给一个全新的评判者（judge）。 |
+| [subagent 运行时](packages/subagent/subagent/README.zh.md) | 在某个 agent 启动的 agent 仍要向它报告时保持该 agent 驻留，因此树中间的负责人能收到它们的报告（[决策依据](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.zh.md)）。 |
+| [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.zh.md) | 通过 OpenRouter 搜索 web，供通过 OpenRouter 访问模型的部署使用。 |
+| [`DSH_HTTP2=off`](apps/cli/reference/README.zh.md) | 一项启动设置，让每个并发请求各用一条连接，用于几十个 agent 同时调用同一个提供方的运行。 |
+| [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.zh.md) | 一项浏览器设置，在一段时间内没有浏览器工具调用时关闭 agent 的浏览器。 |
 
 ### 现状
 
-Tentacles 尚未完成。雇用工具和 web 搜索是实验性包，没有任何随附的 profile 挂载它们：一次运行要在 `cordis.yml` overlay 中手工组合，其中列出角色、各角色的 agent preset 和模型，以及各项上限。harness 的默认值是深度 1、每棵树 8 个在线 agent；迄今的运行设置 `maxDepth: 10` 和 `maxActiveSubagents: 64`。仓库中还没有用一条命令启动这种运行的 profile。迄今 Tentacles 只在一类工作上运行过：根据一段简短的书面任务构建浏览器游戏，同时在工作的 agent 约为 45 个。
+Tentacles 尚未完成。雇用工具、计划团队和 web 搜索是实验性包，没有任何随附的 profile 挂载它们：一次运行要在 `cordis.yml` overlay 中手工组合，其中列出角色、各角色的 agent preset 和模型，以及各项上限。harness 的默认值是深度 1、每棵树 8 个在线 agent；迄今的运行设置 `maxDepth: 10` 和 `maxActiveSubagents: 64`。仓库中还没有用一条命令启动这种运行的 profile。迄今 Tentacles 在两类工作上运行过：根据一段简短的书面任务构建浏览器游戏，同时在工作的 agent 约为 45 个；以及根据一张照片在 Blender 中构建 3D 场景。其中一次 Blender 运行在 32 小时内用了 338 个 agent，嵌套深度最多 3 层。
 
 本页其余内容是 DeepSeek Harness 的 README。
 
