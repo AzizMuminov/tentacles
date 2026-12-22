@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "按角色雇用",
+    "description": "agent 按角色雇用 agent，提交的工作由全新的 critic 评判。"
+  }
+}

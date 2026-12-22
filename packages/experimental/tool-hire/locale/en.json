@@ -1,5 +1,6 @@
 {
   "meta": {
-    "title": "tool-hire"
+    "title": "Hiring by role",
+    "description": "Agents hire agents by role, and a fresh critic judges what they hand in."
   }
 }
