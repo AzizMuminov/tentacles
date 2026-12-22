@@ -48,7 +48,25 @@
       "path": "../../session/working-directory"
     },
     {
+      "path": "../../jobs/jobs"
+    },
+    {
+      "path": "../../compaction/compaction"
+    },
+    {
+      "path": "../../interaction/commands"
+    },
+    {
+      "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../../sandbox/sandbox-policy"
+    },
+    {
       "path": "../../util/error"
+    },
+    {
+      "path": "../../util/timeout"
     },
     {
       "path": "../../util/values"

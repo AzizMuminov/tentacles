@@ -1,18 +1,19 @@
 /**
  * Where a plan stands, as the plan folder records it.
  *
- * `results/STATUS.md` lists every goal on one line with its state; the plugin rewrites the file whenever a state
- * changes. Each manager's record is `results/<manager name>.md`. A plan that is continued starts from these two:
- * a goal whose line says `reached` is not given out again, and a goal that has a manager's record gets its next
- * manager under the next name.
+ * `results/STATUS.md` lists every goal on one line with its state, under a heading per team; a team without goals has
+ * a line that names the request it was opened by. The plugin rewrites the file whenever a state changes. Each
+ * manager's record is `results/<manager name>.md`. A plan that is continued starts from these two: a goal whose line
+ * says `reached` is not given out again, and a goal that has a manager's record gets its next manager under the next
+ * name.
  * @module
  */
 
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { goalKey } from './plan.ts'
-import type { Plan, PlanGoal } from './plan.ts'
+import { agentName, goalKey } from './plan.ts'
+import type { Plan, PlanGoal, PlanTeam } from './plan.ts'
 
 /** Path of the status file inside the plan folder. */
 export const STATUS_FILE = 'results/STATUS.md'
@@ -25,7 +26,7 @@ export type GoalMark =
   | { readonly kind: 'not-started' }
 
 const REACHED = 'reached'
-const GOAL_LINE = /^- ([a-z][a-z0-9-]{0,23}\/\d{2}): (.*)$/
+const GOAL_LINE = /^- ((?:[a-z][a-z0-9-]{0,23}\/)+\d{2}): (.*)$/
 
 function markText(mark: GoalMark): string {
   switch (mark.kind) {
@@ -37,18 +38,21 @@ function markText(mark: GoalMark): string {
   }
 }
 
+/** The lines of one team under its heading. */
+function teamLines(team: PlanTeam, markOf: (goal: PlanGoal) => GoalMark): string[] {
+  if (team.goals.length === 0 && team.request !== undefined) return [`No goal list: opened by request ${team.request}.`]
+  return team.goals.map(goal => `- ${goalKey(team.id, goal.number)}: ${markText(markOf(goal))}`)
+}
+
 /**
  * The text of the status file.
  * @param plan - the plan whose goals are listed.
  * @param markOf - the state of one goal.
- * @returns the file's text: a heading per team and one line per goal.
+ * @returns the file's text: a heading per team, and under it one line per goal, or one line that names the request
+ * a team without goals was opened by.
  */
 export function statusText(plan: Plan, markOf: (goal: PlanGoal) => GoalMark): string {
-  const lines = plan.teams.flatMap(team => [
-    `## ${team.id}`,
-    ...team.goals.map(goal => `- ${goalKey(team.id, goal.number)}: ${markText(markOf(goal))}`),
-    '',
-  ])
+  const lines = plan.teams.flatMap(team => [`## ${team.id}`, ...teamLines(team, markOf), ''])
   return `# Where the plan stands\n\n${lines.join('\n')}`
 }
 
@@ -57,18 +61,19 @@ export function statusText(plan: Plan, markOf: (goal: PlanGoal) => GoalMark): st
  * @param team - id of the goal's team.
  * @param number - place of the goal in its team's list, from 1.
  * @param started - which manager of the goal this is, from 1, counted over the whole life of the plan.
- * @returns the name: `<team>-<NN>` for the first manager, `<team>-<NN>-<started>` for a later one.
+ * @returns the name {@link agentName} gives with the suffix `<NN>` for the first manager and `<NN>-<started>` for a
+ * later one.
  */
 export function managerName(team: string, number: number, started: number): string {
-  return `${team}-${String(number).padStart(2, '0')}${started === 1 ? '' : `-${String(started)}`}`.slice(0, 32)
+  return agentName(team, `${String(number).padStart(2, '0')}${started === 1 ? '' : `-${started}`}`)
 }
 
 /** Where a plan stood when work on it ended. */
 export interface Standing {
   /** Keys of the goals the status file records as reached. */
   readonly reached: readonly string[]
-  /** How many managers each goal has had, by goal key; a goal without a manager's record is left out. */
-  readonly managers: ReadonlyMap<string, number>
+  /** Names of the managers each goal has had, by goal key, the first one first; a goal without a manager's record is left out. */
+  readonly managers: ReadonlyMap<string, readonly string[]>
 }
 
 /** What reading a plan's standing came to. */
@@ -89,9 +94,13 @@ export async function readStanding(root: string, plan: Plan): Promise<StandingRe
   let text: string
   try {
     text = await readFile(join(root, STATUS_FILE), 'utf8')
-  } catch {
+  } catch (error: unknown) {
     // Without the file nothing says which goals were reached: the caller reports it.
-    return { standing: undefined, problems: [`${STATUS_FILE} is missing: nothing records how far work on this plan came, so there is nothing to continue.`] }
+    const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+    const problem = missing
+      ? 'is missing: nothing records how far work on this plan came, so there is nothing to continue.'
+      : `could not be read (${String(error)}): it records how far work on this plan came, so the plan can be continued only once the file can be read.`
+    return { standing: undefined, problems: [`${STATUS_FILE} ${problem}`] }
   }
   const recorded = new Set<string>()
   for (const line of text.split(/\r?\n/)) {
@@ -119,12 +128,16 @@ export async function readStanding(root: string, plan: Plan): Promise<StandingRe
     files = []
   }
   const records = new Set(files)
-  const managers = new Map<string, number>()
+  const managers = new Map<string, string[]>()
   for (const team of plan.teams) {
     for (const goal of team.goals) {
-      let started = 0
-      while (records.has(`${managerName(team.id, goal.number, started + 1)}.md`)) started += 1
-      if (started > 0) managers.set(goalKey(team.id, goal.number), started)
+      const names: string[] = []
+      for (let count = 1; ; count += 1) {
+        const name = managerName(team.id, goal.number, count)
+        if (!records.has(`${name}.md`)) break
+        names.push(name)
+      }
+      if (names.length > 0) managers.set(goalKey(team.id, goal.number), names)
     }
   }
   return { standing: { reached: [...recorded], managers }, problems }

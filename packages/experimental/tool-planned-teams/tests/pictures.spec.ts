@@ -47,7 +47,7 @@ describe('storePictures', () => {
   })
 
   it('leaves out a file that is missing, too large or beyond the count, and says why', async () => {
-    const from = await runFolder({ 'a.png': 10, 'b.png': 10, 'c.png': 10, 'big.png': 500, 'dir.png/x': 1 })
+    const from = await runFolder({ 'a.png': 100, 'b.png': 10, 'c.png': 10, 'big.png': 500, 'dir.png/x': 1 })
     const to = join(from, 'out')
     const stored = await storePictures({
       from, to, keep: 2, maxBytes: 100,
@@ -75,6 +75,18 @@ describe('storePictures', () => {
     expect(stored.skipped).toEqual([
       `${join(elsewhere, 'secret.txt')}: a file that is not a picture is kept only from inside the working folder`,
       'linked.txt: a file that is not a picture is kept only from inside the working folder',
+    ])
+  })
+
+  it('keeps nothing but pictures when the working folder is not there', async () => {
+    const elsewhere = await runFolder({ 'table.csv': 10, 'plot.png': 10 })
+    const stored = await storePictures({
+      from: join(elsewhere, 'gone'), to: join(elsewhere, 'kept'), keep: 6, maxBytes: 100,
+      pictures: ['table.csv', 'plot.png'].map(file => ({ path: join(elsewhere, file), shows: 'what it shows' })),
+    })
+    expect(stored.kept.map(picture => picture.file)).toEqual(['plot.png'])
+    expect(stored.skipped).toEqual([
+      `${join(elsewhere, 'table.csv')}: a file that is not a picture is kept only from inside the working folder`,
     ])
   })
 
@@ -112,5 +124,10 @@ describe('readAccepted', () => {
     await writeFile(join(results, 'pictures/render', ACCEPTED_FILE), 'pictures/render/render-01/2-reached\n')
     expect(await readAccepted(results, 'render')).toBe('pictures/render/render-01/2-reached')
     expect(await readAccepted(results, 'core')).toBeUndefined()
+  })
+
+  it('takes a pointer that a stopped run left empty for none', async () => {
+    const results = await runFolder({ [join('pictures/render', ACCEPTED_FILE)]: 0 })
+    expect(await readAccepted(results, 'render')).toBeUndefined()
   })
 })

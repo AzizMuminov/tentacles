@@ -1,6 +1,8 @@
 /**
  * The count behind the way out of a task: for each expected result, what the judges in a row that left it not
- * reached found. A row's length is the count; a verdict that finds the result reached empties the row.
+ * reached found. A row's length is the count; a verdict that finds the result reached empties the row, as does one on
+ * a task whose maker left the result out. A verdict that could not tell leaves the row as it is, unless it could tell
+ * nothing at all: then every result counts as left open.
  * @module
  */
 
@@ -24,13 +26,12 @@ export function openRows(expected: number): string[][] {
  */
 export function takeVerdict(rows: string[][], results: readonly Finding[], threshold: number | undefined): StuckResult[] {
   const stuck: StuckResult[] = []
+  const nothingSeen = results.every(result => result.mark === 'unseen' || result.mark === 'left')
   for (const [index, result] of results.entries()) {
     const row = rows[index]
     if (row === undefined) continue
-    if (result.reached) {
-      row.length = 0
-      continue
-    }
+    if (result.mark === 'reached' || result.mark === 'left') row.length = 0
+    if (result.mark === 'left' || (result.mark !== 'open' && !nothingSeen)) continue
     row.push(result.found)
     if (row.length === threshold) stuck.push({ number: index + 1, expected: result.expected, found: [...row] })
   }

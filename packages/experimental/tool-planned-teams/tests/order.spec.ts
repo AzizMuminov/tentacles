@@ -16,6 +16,16 @@ describe('needsReached', () => {
     expect(needsReached(one, new Set(['shell/01', 'ground/02']))).toBe(true)
     expect(needsReached(goal('shell', 1), new Set())).toBe(true)
   })
+
+  it('takes a goal of a team inside another one', () => {
+    const one = goal('build', 1, ['canyon/left-tower/2'])
+    expect(needsReached(one, new Set(['left-tower/02', 'canyon/02']))).toBe(false)
+    expect(needsReached(one, new Set(['canyon/left-tower/02']))).toBe(true)
+  })
+
+  it('never holds for an entry that names no goal', () => {
+    expect(needsReached(goal('build', 1, ['shell']), new Set(['shell/01']))).toBe(false)
+  })
 })
 
 describe('startOrder', () => {

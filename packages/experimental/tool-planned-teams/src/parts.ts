@@ -1,10 +1,14 @@
 /**
  * The parts of a whole: which teams use which part, and the list of accepted versions in the parts folder's
  * `INDEX.md`, one line per part.
+ *
+ * A team uses the parts of the teams whose goals its own goals name in `needs`, and the parts of the teams directly
+ * inside it. The team that makes the whole uses the part of every other team directly under `teams/` too.
  * @module
  */
 
-import type { Plan } from './plan.ts'
+import { needTeam, outerTeam } from './plan.ts'
+import type { Plan, PlanTeam } from './plan.ts'
 
 /** File in the parts folder that lists the newest accepted version of every part. */
 export const INDEX_FILE = 'INDEX.md'
@@ -25,25 +29,37 @@ export interface PartEntry {
   readonly account: string
 }
 
+/** Whether one team uses the part of another. */
+function uses(plan: Plan, user: PlanTeam, other: PlanTeam): boolean {
+  if (user.id === other.id) return false
+  const outer = outerTeam(other.id)
+  return outer === user.id
+    || (outer === undefined && plan.whole?.owner === user.id)
+    || user.goals.some(goal => goal.needs.some(need => needTeam(need) === other.id))
+}
+
 /**
- * The ids of the teams whose parts a team uses: every team a goal of it names in `needs`.
+ * The ids of the teams whose parts a team uses.
  * @param plan - the plan.
  * @param team - id of the team.
- * @returns the ids in plan order.
+ * @returns the ids in plan order; none for a team the plan does not have.
  */
 export function usedBy(plan: Plan, team: string): string[] {
-  const named = new Set(plan.teams.find(own => own.id === team)?.goals.flatMap(goal => goal.needs.map(need => need.split('/')[0])))
-  return plan.teams.map(other => other.id).filter(id => id !== team && named.has(id))
+  const user = plan.teams.find(one => one.id === team)
+  if (user === undefined) return []
+  return plan.teams.filter(other => uses(plan, user, other)).map(other => other.id)
 }
 
 /**
  * The ids of the teams that use a team's part.
  * @param plan - the plan.
  * @param team - id of the team whose part it is.
- * @returns the ids in plan order.
+ * @returns the ids in plan order; none for a team the plan does not have.
  */
 export function usersOf(plan: Plan, team: string): string[] {
-  return plan.teams.map(other => other.id).filter(id => id !== team && usedBy(plan, id).includes(team))
+  const used = plan.teams.find(one => one.id === team)
+  if (used === undefined) return []
+  return plan.teams.filter(user => uses(plan, user, used)).map(user => user.id)
 }
 
 /**
@@ -61,7 +77,7 @@ export function clock(at: Date): string {
  * @returns that line without the marks of a heading or list item; empty when the text has no such line.
  */
 export function firstLine(text: string): string {
-  const line = text.split('\n').map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? ''
+  const line = text.split(/[\n\r\u2028\u2029]/u).map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? ''
   return line.replace(/^(?:#{1,6}|[-*+])\s+/, '')
 }
 
@@ -77,7 +93,7 @@ export function indexText(entries: readonly PartEntry[]): string {
   }).join('')
 }
 
-const INDEX_LINE = /^- "([^"]+)": version (\d+), accepted (\d\d:\d\d) by "([^"]*)", used by ((?:"[^"]*"(?:, )?)+|nobody)\. (.*)$/
+const INDEX_LINE = /^- "([^"]+)": version (\d+), accepted (\d\d:\d\d) by "([^"]*)", used by ((?:"[^"]*"(?:, )?)+|nobody)\. (.*)$/s
 
 /**
  * Read the content of {@link INDEX_FILE}.
@@ -89,15 +105,18 @@ export function readIndex(text: string): PartEntry[] {
     const match = INDEX_LINE.exec(line)
     if (match === null) return []
     const [, team, version, accepted, maker, users, account] = match
-    /* v8 ignore next -- every group of the pattern takes part in a match */
-    if (team === undefined || version === undefined || accepted === undefined || maker === undefined || users === undefined) return []
+    /* v8 ignore next 4 -- every group of the pattern takes part in a match */
+    if (
+      team === undefined || version === undefined || accepted === undefined
+      || maker === undefined || users === undefined || account === undefined
+    ) return []
     return [{
       team,
       version: Number(version),
       accepted,
       maker,
-      users: users === 'nobody' ? [] : [...users.matchAll(/"([^"]*)"/g)].flatMap(found => found[1] === undefined ? [] : [found[1]]),
-      account: account ?? '',
+      users: users === 'nobody' ? [] : [...users.matchAll(/"([^"]*)"/g)].map(found => String(found[1])),
+      account,
     }]
   })
 }

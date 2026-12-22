@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Équipes planifiées",
-    "description": "Équipes d'agents travaillant à partir d'un dossier de plan vérifié, avec des remises évaluées et des parties versionnées."
+    "description": "Équipes d'agents travaillant à partir d'un dossier de plan vérifié et ouvrant d'autres équipes pendant le travail, avec des remises évaluées et des parties versionnées."
   }
 }
