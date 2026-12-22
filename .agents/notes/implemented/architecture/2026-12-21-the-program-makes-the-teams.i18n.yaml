@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-21-the-program-makes-the-teams.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-21-the-program-makes-the-teams.md
+/agent-note-the-program-makes-the-teams:
+  en: a40b0840efd72c84
+  zh: ea236b339aacc96e
+/agent-note-the-program-makes-the-teams/problem:
+  en: 13b0a710e7547ea9
+  zh: 3cb141d0dc39f0f9
+/agent-note-the-program-makes-the-teams/decision:
+  en: 71bd4adcfe5313f2
+  zh: 9317407643c4355a
+/agent-note-the-program-makes-the-teams/alternatives-considered:
+  en: e069703ce7eca8b9
+  zh: 474fe87b4e76765d
+/agent-note-the-program-makes-the-teams/consequences:
+  en: 16395defc3c9b803
+  zh: 536709d7295a215b
