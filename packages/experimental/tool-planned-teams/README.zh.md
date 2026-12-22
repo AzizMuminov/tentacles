@@ -1,5 +1,5 @@
 ---
-description: "面向模型的 submit_plan、hire 与 handover 工具：团队按计划文件夹工作，任务带有预期结果，交付时先自查再交给共享的评判者（judge），各团队的部件以版本形式组合成一个整体，供配置按计划运行的 agent（智能体）树的用户与维护者阅读。"
+description: "团队按计划文件夹工作，并在工作进行中开设更多团队：分派任务的一方说明每个子任务里有什么，由程序把它交给一个团队或一个 worker；/new-team 为用户的一行话开设一个目标；所有 agent（智能体）共用一个帖子列表；成果交付给全新的评判者（judge），各个版本合并成一个整体；供配置 agent 树的用户与维护者阅读。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`submit_plan` 检查由无人雇用的 agent（智能体）写成的计划文件夹，并把每个团队的目标按顺序交给全新的管理者（manager）。计划列出各个团队、它们带有预期结果的编号目标，以及某个目标需要其他团队先达成的目标。管理者和 worker 用 `hire` 雇用 agent，并给出任务及其预期结果；`handover` 把一份成果连同制作者自己的检查交给一个全新的评判者（judge）。计划可以声明一个整体，它以已接受版本的形式接收每个团队的部件，并带有启动检查。本包是实验性的；没有随附 profile 挂载它。
+`submit_plan` 检查计划文件夹，并为每个团队的下一个目标启动一个管理者（manager）。管理者用 `divide` 分派它的目标，worker 用 `hire` 分派其任务的一部分：里面有两件或更多事情的子任务成为一个带有自己管理者的团队，其他子任务交给一个 worker，每一层都是如此。工作进行期间，`/new-team <what you want>` 这样的一行话会单独开设一个目标。每个成果都由一个全新的评判者（judge）检查；有合并命令时，团队的部件在整体之中接受评判。本包是实验性的；没有随附 profile 挂载它。
 
 ## 目录
 
@@ -25,100 +25,177 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包注册三个工具。无人雇用的 agent，以及之后被召回的每个规划者（planner），获得 `submit_plan`。插件启动的每个管理者和 worker 获得 `hire` 和 `handover`。评判者不从本包获得任何工具。插件只挂载一次，挂在无人雇用的 agent 的组合中，并亲自启动其他所有 agent，每个 agent 都以其角色的 agent preset 启动：planner、manager、worker 或 judge。
+插件只挂载一次，挂在无人雇用的 agent（智能体）的组合中，并亲自启动其他所有 agent，每个 agent 都以其角色的 agent preset 启动。无人雇用的 agent 是规划者（planner）：它写出计划文件夹并调用 `submit_plan`，该调用在没有任何事情可做时返回。
+
+| 工具 | 谁拥有它 | 它做什么 |
+|---|---|---|
+| `submit_plan` | 第一个 agent，以及之后被召回的每个规划者 | 检查计划文件夹，并把它交出去处理。 |
+| `divide` | 管理者 | 把管理者的目标分成子任务分派出去，或改变已有的分派方式。 |
+| `hire` | worker | 分派 worker 任务的一部分；worker 继续做其余部分。 |
+| `handover` | 管理者和 worker | 把成果连同制作者自己的检查一起交付，或交还任务。 |
+| `post` | 管理者和 worker | 提出问题、要求制作某样东西，或留下一条发现。 |
+| `take_on` | 请求的管理者，直到说明该请求是关于什么的 | 指明这些话所涉及的对象，把它们转给正在做这个对象的 agent，或直接回答。 |
+| `maker_account` | 评判者 | 在评判者写下自己的发现之后，给出制作者自己的说明。 |
 
 ### 何时选择
 
-当需要由一个 agent 在工作开始前把一项大任务写成团队和目标，并且每份工作都要由没有制作它的 agent 对照明确的预期结果来评判时，选择本包。需要按部署列出的角色雇用、且不需要计划文件夹时，使用 [`tool-hire`](../tool-hire/README.zh.md)。不需要评审的委派，使用 [`subagent` 工具](../../subagent/tool-subagent/README.zh.md)。
+当一项大任务要在多个层级上分给许多 agent、每个子任务都要由没有制作它的 agent 来评判，并且你希望在工作进行中增加目标时，选择本包。需要按部署列出的角色雇用、且不需要计划文件夹时，使用 [`tool-hire`](../tool-hire/README.zh.md)。不需要评审的委派，使用 [`subagent` 工具](../../subagent/tool-subagent/README.zh.md)。
 
 ### 计划文件夹
 
-计划文件夹是 `planDir`，除非是绝对路径，否则相对于规划者的工作目录。规划者用自己的文件工具写它；插件读取并检查它。
+计划文件夹是 `planDir`，除非是绝对路径，否则相对于规划者的工作目录。规划者用自己的文件工具写出前五行；插件读取并检查它们。
 
 | 路径 | 内容 |
 |---|---|
-| `PROJECT.md` | 要制作的是什么。插件启动的每个 agent 和每个评判者都会完整地得到它。 |
-| `teams/<id>/TEAM.md` | 团队负责什么；该团队每个目标的管理者都会得到它。计划有 `WHOLE.md` 时，front matter `part:` 必填。 |
-| `teams/<id>/goals/NN-<slug>.md` | 一个目标：标题 `## Expected results` 之上是目标文本，之下每个列表项是一个预期结果。可选的 front matter `needs: [<team>/<NN>]` 指名其他团队的目标。 |
-| `notes/*.md` | 可选的备注。front matter `for:` 指名 `everyone`、`managers`、`workers` 和 `judges` 中的一个或多个；可选的 `teams:` 只把备注给这些团队。 |
+| `PROJECT.md` | 要制作的是什么。每个管理者、worker 和评判者，以及每个查找信息的 agent，都会完整地得到它。 |
+| `teams/<name>/TEAM.md` | 团队负责什么。其目标的管理者以及关于该团队的请求的管理者会完整地得到它。计划有 `WHOLE.md` 时，front matter `part:` 必填。团队的文件夹可以包含自己的 `teams/` 文件夹，深度不限。由请求开设的团队，其文件在 `request:` 中指名该请求，且只有这样的团队可以没有目标文件。 |
+| `teams/<name>/goals/NN-<slug>.md` | 一个目标：标题 `## Expected results` 之上是目标文本，之下每个列表项是一个预期结果。可选的 front matter `needs: [<team>/<NN>]` 指名其他团队的目标。 |
+| `notes/*.md` | 可选的备注。front matter `for:` 指名 `everyone`、`managers`、`workers` 和 `judges` 中的一个或多个；可选的 `teams:` 只把备注给这些团队及其内部的团队。 |
 | `WHOLE.md` | 可选。声明各团队部件所组合成的整体。 |
-| `teams/<id>/MATERIAL.md` | 由团队目标的管理者而不是规划者编写：该团队目标附带的图片、文件或数据显示了什么。在它写成之后为该团队启动的每个 agent，以及该团队的每个评判者，都会得到它，最多 `limits.materialChars` 个字符。 |
-| `results/` | 由插件写入：每个目标的状态、每个 agent 一份记录，以及评判者和用户说了什么。 |
+| `teams/<name>/MATERIAL.md` | 由计划目标的管理者编写：该目标附带的图片、文件或数据显示了什么。之后为该团队工作的每个 agent 及其评判者都会得到它，最多 `limits.materialChars` 个字符。 |
+| `requests/<NNNN>/` | 计划处理期间提出的每件事一个文件夹：`REQUEST.md` 保存未经改动的原话，`STANDING.json` 保存它们后来怎样了，还有随附的图片。 |
+| `posts/` | 每个帖子一个文件，以及每个帖子占一行的 `LIST.md`。 |
+| `PAGE.md` | 供用户阅读：什么在等待用户、用户的每个请求后来怎样了、每个部件及其最新版本和正在做它的 agent，以及因为不能再开设团队而由一个 agent 单独制作的子任务。 |
+| `results/` | 每个目标的状态、每个管理者和 worker 一份记录，以及评判者和用户说了什么。 |
 
-团队 id 由 1 到 24 个小写字母、数字或连字符组成，以字母开头。一个团队的目标文件按 `01`、`02`、… 编号，中间不留空缺。`needs` 不能指名同一团队的目标或计划中不存在的目标；`gating.needs` 开启时，彼此循环依赖的目标会被拒绝。每个文件受 `limits` 下对应字段的约束。
+团队的 id 由它所在的各级团队文件夹的名称用 `/` 连接而成：`teams/canyon/teams/left-tower/` 中的团队是 `canyon/left-tower`。名称由 1 到 24 个小写字母、数字或连字符组成，以字母开头，且不能是 `current`、`whole` 或 `request`。一个团队的目标文件按 `01`、`02`、… 编号，中间不留空缺。`needs` 不能指名同一团队的目标或计划中不存在的目标；`gating.needs` 开启时，彼此循环依赖的目标会被拒绝。以链接代替团队文件夹、目标文件或备注，没有团队的计划，没有目标文件的团队，直接位于另一个团队的文件夹中而不是其 `teams/` 文件夹中的团队文件夹，以及管理者会得到相同名称的两个团队，同样会被拒绝。`PROJECT.md`、每个 `TEAM.md`、每个目标和每个备注超过 `limits` 下对应字段时会被拒绝，`WHOLE.md` 对整体的说明也是如此，它适用 `limits.teamChars`；`MATERIAL.md` 超过其上限时只传递开头部分。
 
 ### 提交计划
 
-文件写好后，规划者不带参数调用 `submit_plan`。未通过检查的计划会以 `PLAN_INVALID` 被拒绝，错误列出每个问题及其文件。通过检查的计划会启动各个团队，并且调用要到每个目标列表都结束后才返回，每个团队一行：达成了多少个目标，以及列表若提前停止，原因是什么。该结果结束规划者的轮次。`startTeams: false` 时，调用在检查后结束轮次，计划文件夹就是结果。同一时间只处理一个计划：在另一个计划的团队工作期间提交的计划以 `PLAN_RUNNING` 失败。
+文件写好后，规划者不带参数调用 `submit_plan`。未通过检查的计划会以 `PLAN_INVALID` 被拒绝，错误列出每个问题及其文件。通过检查的计划会启动各个团队。各团队得到的用户要求，是用户在此之前写给第一个 agent 的全部内容，逐字照录并附有图片。调用在每个目标列表都结束、且提出的事情都已处理完时返回，每个团队和用户的每个请求各一行。该结果结束规划者的轮次。对于被召回的规划者，调用在检查后立即返回，它的修改在该规划者结束后才被采用。`stayOpen: true` 时，调用在此之后继续，以便接收用户之后的各行话，直到该轮次从外部被结束。`startTeams: false` 时，调用在检查后结束轮次，计划文件夹就是结果。
 
-无人雇用的 agent 在其计划处理期间不读取任何消息：发往其名称的 `messageTool` 调用以 `PLAN_ROOT_UNREAD` 失败，错误告诉发送方去写给它的雇用方或它自己雇用的 agent。
+无人雇用的 agent 在其计划处理期间不读取任何消息：发往它的 `messageTool` 调用以 `PLAN_ROOT_UNREAD` 失败，而用户输入给它的内容会[作为一行话被接收](#lines-of-the-user)。
 
-### 目标列表与被召回的规划者
+### 谁会成为团队
 
-一个团队的目标构成一个列表，按顺序处理。每个目标交给一个名为 `<team>-<NN>` 的全新管理者，其任务是该目标的文本，其预期结果是该目标的列表。评判者接受管理者的交付后，该目标即达成，列表中的下一个目标可以开始。管理者停止的目标会得到另一个名为 `<team>-<NN>-<k>` 的管理者，直到已有 `goalAttempts` 个管理者处理过它；此后列表算作已停止。
+分派子任务的一方在 `inside` 中指明，它已经能在该子任务中看到哪些可以单独制作和检查、并且足够一个 agent 做的事情。插件只根据这个列表决定：两个或更多不同的条目使该子任务成为一个带有自己管理者的团队，其他情况都交给一个 worker。没有任何参数用来要求团队或 worker，分派方会被告知它成为了哪一种。同样的规则适用于 `divide` 和 `hire`，因此适用于 subagent 运行时允许的每一层：运行时的 `maxDepth` 统计第一个 agent 之下的层数，一个团队需要一层给它的管理者、一层给从管理者那里得到工作的 agent，放不下这两层的子任务交给一个 worker。允许的层数少于两层的运行时（例如保持默认值 1 的运行时）会在提交计划时被拒绝。
 
-当有列表结束，或某个目标因 `missesBeforeWayOut` 而卡住时，会启动一个全新的规划者，并给它用户逐字的任务、计划的进展情况以及记录的路径。它可以添加目标或团队，改写或拆分未达成的目标，或删除目标文件来放弃它，然后调用 `submit_plan`；没有调用就结束的规划者不改变任何东西。提交的计划中含有某个已结束列表里未达成的目标时，该列表会重新打开。再次提交但未通过检查的计划会记录到 `results/PLAN-PROBLEMS.md`，现行计划保持不变。一次运行中最多召回 `replans` 个规划者。
+`divide` 一次分派整个目标。在每个预期结果都有去处之前（要么在某个子任务的 `answers` 中，要么在 `rest` 中并说明为什么没有人做），以及在 `joins` 说明由什么把两个或更多子任务组合起来之前，它会以 `PLAN_DIVISION_INVALID` 被拒绝，并列出每个问题。把分派方自己的目标原样作为一个团队再分派出去的子任务也会被拒绝。涵盖全部预期结果、且属于一个 agent 工作量的单个子任务会被接受：它的交付就是该目标自己的交付。对于用 `/new-team` 提出的请求，这样的回答会被退回一次，让管理者再看一遍。子任务即使在 `uses` 中指名了尚未完成的子任务，也会立即启动；`waits` 则让它等到那些子任务完成。`of` 指名另一个团队的子任务会成为给该团队的请求。
 
-### 雇用
+用户的一个请求之下最多开设 `teams.perRequest` 个团队，第一个任务之下最多开设 `teams.firstTask` 个。此后，无论里面有什么，子任务都交给一个 worker；分派方只会被告知由一个 worker 来做。`PAGE.md` 会列出每个这样的子任务以及为它开设团队的那一行 `/new-team <name of the piece>`，也会列出因为没有剩余层数而交给一个 worker 的每个子任务。agent 在帖子中要求的、没有任何团队拥有的对象也算作一个团队，达到上限后会被拒绝。
 
-管理者或 worker 调用 `hire`，给出 `role`、可选的 `name`、`task`，以及 `expected`——一个列出其成果必须显示的可检查陈述的列表。`worker` 自己完成任务；`team` 是一个拆分任务并为之雇用的管理者。受雇 agent 立即以全新的对话启动，第一条消息包含项目、给其角色和团队的备注、团队的 `MATERIAL.md`、用户关于其团队说过的话、整体及其团队使用的部件、任务和预期结果。雇用方对话中的任何内容都不会到达它。调用不等待即返回 agent 的名称；当评判者接受其成果，或它在任务未完成时停止，雇用方才会再次得到它的消息。
+当分派出去的工作正在进行，或所要求的东西仍未完成时，`divide` 结束管理者的轮次；两者都没有时，轮次继续，让管理者能够交付。轮次已结束的 agent 不占用在线 agent 的名额。在以下情况下，管理者会连同它的整个对话被带回：它的所有子任务都已完成；某个子任务停止、无法启动、被用户停止或无法按要求完成；作为其整个目标的那一个子任务其实是好几件工作；设置 `missesBeforeWayOut` 时，连续这么多个评判者都判某个子任务的同一个结果未达成；以及它的某个 worker 的对话每次被压缩成摘要时。然后它可以再次调用 `divide`：没有被它指名的子任务继续进行，`replaces` 把一个子任务的工作交给新的子任务，与 `of` 一起使用时交给另一个团队，`enough` 把一个子任务视为已完成，包括评判者认为仍未达成的部分；还没有评判者看过的子任务不能这样处理，会被拒绝。
 
-调用方已有 `teamSize` 个受雇 agent 在工作时，会以 `PLAN_SPAN_FULL` 被拒绝。树处于在线 agent 上限时，每 `slotWaitMs` 毫秒重试一次启动，`maxSlotWaitMs` 后以 `PLAN_TEAM_FULL` 失败。
+任务其实是好几件工作的 worker 会把这一点交付出去，由一个团队带着该 worker 的发现接手任务。如果该任务就是管理者的整个目标，它会回到管理者那里，由管理者自己分派各件工作。在这两种情况下，以及当 worker 表示其任务无法按要求完成时，它自己分派出去、仍在进行的工作会结束。无法开设团队时，任务留在该 worker 那里，它雇用的 agent 继续工作；它会被告知用 `hire` 把每件工作各交给一个 agent，或者在它之下没有剩余层数时，逐件自己完成。雇用他人的 worker 继续做自己的部分，并就每个受雇 agent 收到一条消息。在最后一层，`hire` 会被拒绝；使用该 worker 所雇用、仍在工作的 agent 的名称时也是如此。
+
+一个分派方同时在工作的子任务最多 `teamSize` 个，其余子任务等待。树处于在线 agent 上限时，启动和消息排成一队，每隔 `slotWaitMs` 重试队首的一个：还没有人看过的请求排在最前，然后是第一个任务的工作，然后是用户各个请求的工作，按它们到来的先后排列。在每一类之内，评判者先于被带回的 agent，被带回的 agent 先于新的子任务；新的子任务中，被最多其他子任务使用的先启动。队列中的任何内容都不会被丢弃。
+
+<a id="lines-of-the-user"></a>
+### 用户的各行话
+
+计划处理期间，用户写给第一个 agent 的一切都会作为一行话被接收。一行话可以作为命令输入、作为普通消息输入，或作为文件写入 [`messagesDir`](#messages-from-outside)。
+
+| 一行话 | 效果 |
+|---|---|
+| `/new-team <what you want>` | 立即开设一个带有自己管理者的请求。如果内容只是正在做某个子任务的 worker 的全名（如 `PAGE.md` 所示）且没有图片，则结束该 worker 的工作，改为给该子任务一个团队，即使已达到 `teams` 下的上限；没有剩余层数可以开设团队时，回答会说明这一点，且什么都不改变。 |
+| 任何普通的话 | 效果相同；管理者也可以把它们转给正好在做这件事的 agent，或只作出回答。在 `/new-team` 之后，这样的处理会被退回给管理者一次，它再次这样说时就被接受。 |
+| `/stop <team, agent or number of a request>` | 结束对它以及它内部一切内容的工作；对用户的请求，还会结束其 agent 向他人要求的内容。如果该请求已由一个正在工作的 agent 一并处理，它的内容会从该 agent 的任务中去掉，该 agent 继续处理其余部分。被停止团队的目标保持结束，在继续的运行中也是如此；之后关于其对象的一行话会像其他话一样被处理。指名计划目标的管理者时，其团队的目标列表在该目标处结束：之后的目标也不会启动，直到被召回的规划者再次提交计划，并由一个全新的管理者得到该目标。分派出被停止子任务的一方会被告知，只由该子任务涵盖的预期结果算作被略去；如果该子任务就是其分派方的整个目标，则该目标或请求结束。 |
+| `/accept <team, goal, number of a request, or the manager of one of them>` | 不经评判者，把该管理者现有的成果视为已完成。它仍然必须能与其他部件组合在一起。目标写作 `<team>/<NN>`；有几个管理者为一个团队工作时，指最后启动的那一个。它正在工作的子任务会结束，它的轮次会被中断。单个子任务不能这样接受，没有人在做的内容也不能。 |
+| `/answer <number of a post> <your answer>` | 回答一个帖子，通常是等待用户的帖子。提问的 agent 已经完成时，该回答交给现在承担这项工作的管理者；没有这样的管理者时，它会作为关于提问者所做对象的请求被处理。 |
+
+请求的管理者名为 `request-<number>`，之后的名为 `request-<number>-<k>`；子任务名为 `<name of its giver>/<name of the piece>`，从得到该名称的第二个 agent 起后面加上 `-<k>`，例如从 worker 手中接过该子任务的团队的管理者；各行话使用这些全名。没有计划在处理时，这四个命令会被拒绝，并附上说明这一点的文本。在第一个 agent 编写计划期间输入、且没有被它读到的普通消息，会在计划开始处理后被接收。
+
+原话保持不变，并被拆成句子，每个句子都是该请求的一个预期结果，因此每个句子都由评判者负责检查。请求的管理者开始时会得到这些话、图片、各个团队及其部件和正在做它们的 agent，以及最近的请求和它们后来怎样了。它首先调用 `take_on`：`thing` 指名一个团队或一个新名称，`with` 把这些话转给正在工作的 agent，`answer` 结束一个只是提问的请求。用户的请求被转交后，在评判者接受该 agent 的任务所属的整体之后才算完成。`stops` 中指名的团队、agent 和请求会先被结束，只有用户的话才能要求这样做；用户在更晚的话中对该团队提出的要求会继续进行。管理者在那里所说的内容会立即出现在 `PAGE.md` 上。位于另一个团队部件内部的对象（`within`）会得到该团队内部的一个团队，以及一个以外层部件最新版本的副本为起点的文件夹；外层部件还没有版本时，以外层团队工作所在文件夹的副本为起点；在没有 `WHOLE.md` 的计划中，它没有自己的文件夹。`holds` 中指名的句子会写入 `rulesFile` 的标题 `## What holds for all work` 之下，并告诉每个正在工作的 agent；如果组合配置为把该文件给 agent，之后启动的 agent 会把它作为项目指令读取。`replaced` 中指名的句子会从正在处理先前请求的每个 agent 的预期结果中移除（并告知它们），也会从 `rulesFile` 中移除，因为以较新的话为准；任务的文本保持原样。所有句子都被替代的先前请求会结束，除非其管理者还一并处理着另一个请求：此时该管理者继续处理它一并接下的话。
+
+如果用户的一个请求的所有管理者都已停止，或者其管理者表示它无法按要求完成，该请求会连同原因在 `PAGE.md` 上回到用户那里。agent 提出的请求会回到该 agent 那里，只有当该 agent 不再工作时才会列在 `PAGE.md` 上。
+
+### 帖子
+
+`post` 写入一个人人都能读取的列表，插件把每个帖子带给它所涉及的一方。问题（`wants: answer`）交给正在做相关对象的 agent；没有这样的 agent，或该 agent 没有回答就结束轮次时，由一个全新的 agent 在文件和记录中查找答案并引用出处。需要的东西（`wants: thing`）会成为给拥有该对象的团队的请求，或由那里正在处理这类请求的管理者一并处理；没有团队拥有它时，该请求的管理者用 `take_on` 说明它是什么，并可以为它开设一个团队。它就绪时会告知提出者；如果提出者那时已经完成，则由现在承担这项工作的 agent 把它放进去，或由一个单独的请求来完成。只有用户才能说明的事情（`wants: user`）会一直列在 `PAGE.md` 顶部，直到用户用 `/answer` 回答、另一个 agent 回答，或提问者的工作被结束或交给了别人；其间提问者会被告知先自行决定。发现（`wants: nothing`）交给正在做该对象的 agent；最多 `shown.posts` 条发现会成为之后开始做它的每个 agent 第一条消息的一部分，其他 agent 回复最多的排在最前。发帖的 agent 继续工作；已结束轮次的 agent 由答案带回。
 
 ### 交付与评判者
 
-制作者用 `account` 调用 `handover`：它做了什么、在哪里、如何打开或启动。第一次调用返回预期结果，并要求制作者自己检查成果。第二次调用加上 `check`，每个预期结果一项，写明制作者发现了什么以及是否满足；项数不对的检查以 `PLAN_CHECK_MISMATCH` 失败。含有未满足结果的检查会把制作者送回工作，并计为一次未达成。没有未满足结果的检查会交给评判者：调用回答成果已交付并结束制作者的轮次，评判者的报告随后以消息形式到达。
+第一次调用 `handover` 返回预期结果，并要求制作者自己检查成果。第二次调用加上 `check`，每个预期结果一项：`met`、`not met` 或 `cannot be judged from here`。`not met` 的一项会把制作者送回工作，并计为一次未达成，除非它对应的是制作者自己在分派时说明没有人做的结果。否则成果交给评判者，制作者的轮次结束；评判者的发现会把它带回。每次交付都要经过这两次调用，在得到评判者的发现之后也是如此；只有用户用 `/accept` 接受的成果在第一次调用时就被接受。调用者分派出去的工作仍在进行时，不接受交付。`/new-team` 请求的管理者如果没有分派任何内容，会在其交付被接受之前被要求再看一遍，仅此一次。
 
-评判者是 `judge` 角色的全新 agent。它得到用户逐字的任务、项目、给评判者的备注、制作者的任务、预期结果、说明和自查，以及对制作者上一次交付的报告。它的报告对每个预期结果给出一条发现，并给出要做的修改，以及它打开、运行或查看了什么。每个预期结果都达成时，任务完成：计划目标算作已达成，受雇 agent 的雇用方收到说明和评判者的发现。否则制作者收到发现和修改，并计为一次未达成。没有给出有效报告的评判者之后会再启动第二个；第二个也没有给出时，制作者会被告知什么都没有决定。从第 `missesBeforeHint` 次未达成起，把制作者送回工作的消息会加上建议：以管理者身份承担任务，为未完成的部分雇用一个团队。
+评判者是 `judge` 角色的全新 agent。它得到用户任务的原文以及用户此后要求的内容、项目、制作者的任务和预期结果、成果在哪里，以及之前的版本。它不会得到制作者的说明：只有当评判者交出自己列出的、用户会退回的内容之后，`maker_account` 才给出该说明。然后评判者对每个预期结果说明它是已达成、未达成，还是无法从它查看的位置评判。
 
-一个雇用方的受雇 agent 的交付同时共享 `judgeSeats` 个评判者，一个计划团队的各目标管理者另外共享 `judgeSeats` 个。制作者雇用的 agent 仍在工作时调用 `handover`，会列出它们并结束轮次；每个受雇 agent 的成果以消息形式到达。评判者手中已有第一次交付时的第二次交付同样结束轮次。
+- 没有任何结果未达成，至少有一个已达成，且评判者没有表示之前的版本更接近所要求的内容：任务完成。评判者无法从那里判断的内容会告诉分派任务的一方；对计划目标或用户的请求，它会一直列在 `PAGE.md` 上，直到运行结束。
+- 有结果未达成：制作者根据发现继续工作。如果评判者表示该版本应当取代现有的版本（在还没有任何版本时也是如此），它仍然会进入整体。从那时起，它就是该部件最新的已接受版本，尽管任务仍未完成。
+- 一切都已达成，但评判者表示之前的版本更接近所要求的内容：该版本不进入整体，计为一次未达成，并要求制作者把丢失的内容找回来。
+- 从评判者查看的位置什么都无法判断：不接受任何内容，并要求制作者确保成果能在它所说的位置打开。
+
+没有给出有效报告的评判者之后会再启动第二个；第二个也没有给出时，制作者会被告知什么都没有决定。如果评判者查看期间任务的预期结果发生了变化，制作者会被告知评判者的发现，并再次交付。
+
+从第 `missesBeforeHint` 次未达成起，评判者的发现，以及对带有 `not met` 一项的自查的回答，会加上建议：说明该任务是好几件工作；如果制作者是管理者，则建议它重新分派任务。一个分派方的各个子任务的交付同时共享 `judgeSeats` 个评判者，为同一个团队工作的所有管理者的交付也是如此。
+
+设置 `missesBeforeWayOut` 后，当连续这么多个评判者都判同一个预期结果未达成时，分派任务的一方也会得到通知：可以重新分派的分派方；为计划目标召回的规划者；或对请求而言，通过 `PAGE.md` 通知用户，或通知正在等待所要求东西的 agent。制作者继续工作。
 
 ### 任务未完成就停止的 agent
 
-在任务未完成、且没有受雇 agent 在工作时结束轮次的 agent，会收到一条通知被送回任务，连续最多 `idleNudges` 次；调用 `hire` 或 `handover` 会让计数重新开始。通知用完且 agent 进入空闲后，它算作已停止。它的雇用方收到它最后写的内容，计划目标则交给下一个管理者。发给已停止 agent 的消息会把它带回任务。
+在任务未完成、且没有任何它所等待的内容正在到来时结束轮次的 agent，会收到一条通知被送回任务，连续最多 `idleNudges` 次。当它的某个子任务正在工作、评判者正在处理它的交付，或它在帖子中提出的问题或需要仍未解决时，agent 处于等待状态；向用户提出的问题不算在内。通知用完后，该 agent 算作已停止，无法启动的 agent 也是如此：分派方收到它最后写的内容或原因，计划目标或请求交给下一个管理者，直到已有 `goalAttempts` 个管理者处理过它。只要还没有别人承担该任务，一条消息就会把已停止的 agent 带回任务；如果它是某个计划目标或请求的管理者，该目标或请求也随之重新进入工作状态。
 
-### 目标的出路
+任务仍在自己手中、且后台命令仍在运行的 agent 会让轮次保持打开，直到命令结束或有消息发给它，因为被收起的 agent 会失去它的命令。每隔 `commandCheckMs`，它会被告知命令仍在运行，如果该命令是服务器或已不再需要就把它结束。agent 交付时，它的轮次照样结束，它的命令也随之结束。当每个名额都被这类只是在等待他人、且已被告知过一次其命令的 agent 占用，而另有 agent 在等待名额时，等待时间最长的那个 agent 的轮次会在 `stillMs` 之后被结束，它的命令也随之结束。
 
-设置 `missesBeforeWayOut` 后，插件对任务的每个预期结果统计连续判其未达成的评判者数；某个评判者判其达成时，计数清零。计数达到 `missesBeforeWayOut` 时，布置任务的一方会得到通知，制作者继续工作：
+在提供方自己的重试之后仍无法请求到模型的 agent 会保留它的任务和对话。经过 `outage.pauseMs` 后，它会被要求继续；此后每次失败，等待时间加倍，最多为十倍，并且当没有任何模型应答时，`PAGE.md` 会说明从何时开始。在这种停顿期间到达的消息会立即尝试；如果那时模型仍无法请求，这次尝试不计入次数。它最多连续被再次要求 `outage.times` 次，在下一次失败时算作已停止；如果请求因其内容而被拒绝，例如对话过长，则立即算作已停止。对于评判者、规划者或查找信息的 agent，则在同样的停顿之后启动一个全新的来代替。
 
-- 对受雇 agent，雇用方收到仍未达成的结果、评判者对它们的发现以及该 agent 记录的路径，`hire` 增加一个 `replaces` 参数。`replaces` 指名调用方雇用的某个 agent 的雇用，会结束该 agent 及其之下的每个 agent，并以一个小节启动新的受雇 agent，该小节指名之前的 agent、评判者对每个仍未达成结果的发现，以及记录所在位置。如果其间已有评判者接受了被指名 agent 的工作，则不启动任何 agent。
-- 对计划目标，会召回一个规划者，并给它卡住的目标。规划者改变了目标的文本或预期结果时，正在工作的管理者被结束，该目标交给一个新的管理者，它不计为又一次尝试，并会得到这些发现。规划者让目标保持原样时，计数重新开始。
+当有任务未完成、而 `stillMs` 内没有任何 agent 在工作时（因为子任务彼此循环等待，或所要求的东西永远不会到来），等待者中最底层的 agent 会被告知这一点，并在没有该内容的情况下继续。经过 `idleNudges` 条这样的消息后仍不继续的 agent 会被停止。
 
-未设置 `missesBeforeWayOut` 时，不通知其他任何一方，`hire` 也没有 `replaces`。
+当某个 agent 的对话被压缩成摘要后，插件会再次逐字给出用户的原话、它的任务及其预期结果。
+
+### 目标列表与被召回的规划者
+
+计划团队的目标构成一个列表，按顺序处理，每个目标交给一个名为 `<team>-<NN>` 的全新管理者，团队 id 中的每个 `/` 写作 `-`，之后的管理者名为 `<team>-<NN>-<k>`，`k` 在计划的整个生命期内从 2 开始计数；超过 32 个字符的名称会失去其开头部分。计划目标按以下顺序启动：制作整体的团队的第一个目标，然后是 `needs` 全部达成的目标，然后是其余目标。`gating.needs: true`（默认值）时，目标等待它需要的每个目标；等待某个不会有人达成的目标的列表会以该原因结束。`goalsAtWork` 限制同时在工作的计划目标数。
+
+当有列表结束，或某个目标按 `missesBeforeWayOut` 算作卡住时，会启动一个全新的规划者，并给它用户任务的原文、用户最近的请求、计划的进展情况、各个团队及正在做它们的 agent，以及计划及其记录的路径。它可以添加目标或团队，改写或拆分未达成的目标，或删除目标文件来放弃它，然后调用 `submit_plan`；没有调用就结束的规划者不改变任何东西。再次提交但未通过检查的计划会以 `PLAN_INVALID` 被拒绝，规划者可以修正后再次提交。如果文件在通过检查之后又被改动，并在规划者结束后未通过检查，这些问题会追加到 `results/PLAN-PROBLEMS.md`，现行计划保持不变。一次运行中最多召回 `replans` 个规划者。
+
+规划者修改之后，每个在最后一个目标之前就结束的列表会以一个全新的管理者继续，用户停止的列表除外。正在工作的目标被规划者改动或删除时，其管理者结束（如果评判者正在处理它的交付，则在裁决之后），被改动的目标得到一个全新的管理者；只有空格和换行不同的目标保留其管理者。管理者表示无法完成的目标，在规划者查看之前不会再次尝试。提前结束、且不会有规划者查看的列表会作为等待用户的内容列在 `PAGE.md` 上。
+
+### 整体及其部件
+
+`WHOLE.md` 声明整体。front matter `owner:` 必填，指名制作整体的团队，它直接位于 `teams/` 之下。`join:` 是把所有部件组合起来的命令，`open:` 说明人如何打开该整体。正文说明整体是什么，制作或评判部件的每个 agent 都会得到它。`requireWhole: true` 会拒绝没有 `WHOLE.md` 的计划。此时每个 `TEAM.md` 都在 `part:` 中指名其团队工作所在的那一个文件夹，从运行文件夹写起；它不能是绝对路径、不能是或离开运行文件夹、不能与其他团队的部件重叠，也不能是、包含或位于 `partsDir`。制作整体的团队的第一个目标不能有 `needs`。`start:` 行会被拒绝，拒绝文本说明 `join:` 必须做什么。
+
+团队每次交付时，其管理者工作所在的文件夹会被复制到 `<partsDir>/<team>/<n>/`，副本被设为只读。对于直接位于 `teams/` 之下的团队，合并命令随后在 owner 文件夹的最新版本中运行，所用的 shell 带有两个变量：
+
+- `PARTS` 指名一个文件夹，其中以团队名称存放直接位于 `teams/` 之下的每个团队的部件副本：所交付的版本，以及其他每个部件最新的已接受版本；还没有已接受版本的部件尚不在其中。命令可以改动其中的内容。位于另一个团队内部的团队的部件不在其中；它随外层部件进入。
+- `WHOLE` 指名一个空文件夹，命令把整体放入其中。命令的成果只写入那里。
+
+命令为每个进入整体的部件打印一行 `joined <team>: <what came in>`，并在各部件无法组合时失败。随后评判者在 `<partsDir>/whole/<n>/` 中查看整体；文件夹中没有任何文件、且命令也没有提到的部件，在没有整体的情况下接受评判。有三种结果不会启动评判者：
+
+- 命令失败、没有把任何内容放入 `WHOLE`、运行时间超过 `joining.timeoutMs`，或不再带入先前已进入的某个部件。制作者收到其输出的末尾部分，最多 `joining.outputChars` 个字符，并计为一次未达成。制作整体的团队的新版本必须带入每个已有版本的部件，以及每个因为命令先前没有带入而在等待的部件。
+- 命令没有提到所交付的部件。制作该命令的一方会得到输出（如果那里没有 agent 在工作，则作为一个请求），该交付等待。同一部件的这类请求达到 `goalAttempts` 个之后，或用户停止这样的请求时，等待的管理者算作已停止，不再有下一次尝试。
+- 工作文件夹不存在或是一个链接。制作者会被告知，并计为一次未达成。
+
+在有 `join:` 的计划中，直接位于 `teams/` 之下的其他团队的交付要等到制作整体的团队有了已接受版本，而该团队中要求过这样一个部件的 agent 会被告知它在此之前位于何处；如果它的目标都已结束却没有这样的版本，且没有人为它工作，等待的管理者算作已停止。如果评判者查看期间另一个部件进入了整体，命令会在该版本进入之前再运行一次。如果同一部件的另一个版本先进入，制作者会被送回，把自己的工作转移到那个版本上，这不计为未达成。
+
+该命令由 agent 编写，并以第一个 agent 的沙箱策略运行：第一个 agent 的命令可以做的，它都可以做。
+
+`<partsDir>/<team>/current` 始终指向最新进入整体的版本，`<partsDir>/INDEX.md` 列出每个部件及其版本和使用它的团队。有 `join:` 时，`<partsDir>/whole/current` 指向它所进入的整体；没有时，不存在 `<partsDir>/whole/`，制作整体的团队的最新版本就是整体。部件中以完整路径指向同一部件内文件的链接，在副本中变为相对链接，因此版本不会随着它的来源文件夹而改变。超出最新 `versionsKept` 个的版本会被删除，但此前最新的版本和评判者正在查看的整体中的版本除外。使用某个部件的团队的管理者会得到新版本的通知，在 `uses` 中指名该团队的每个子任务也是如此。位于另一个团队内部的团队的新版本会成为给外层团队的请求，由外层团队的评判者检查它是否已被纳入；在此之前，外层部件保持原样。
+
+管理者在团队的 `part` 中工作；当另有 agent 在那里工作，或团队已有接受的版本而别人在那里留下了未被接受的工作时，则在名为 `<part>-g<goal number>` 或 `<part>-r<request number>` 的副本中工作；已接受的成果始终是 `<partsDir>/<team>/current`。由请求开设的团队，其文件夹建在外层团队的部件旁边，或制作整体的团队的部件旁边。
+
+### 占用大量资源的命令
+
+`heavy` 指名需要占用机器大量资源的工具调用，例如渲染器、证明检查器或浏览器。每个这样的调用都等待 `heavy.count` 个名额中的一个；空闲内存低于 `heavy.freeMemoryPercent` 时，除第一个之外都不会启动。合并命令也占用一个名额，并且最先得到名额；之后先轮到用户较早的一行话的工作，同一行话之内评判者先于制作者。在后台继续运行的命令会保留其名额，直到结束；第一个 agent 的除外，因为它在等待计划的工作完成时无法结束自己的命令。两个这样的命令之间至少相隔 `heavy.pollMs` 启动，除非最后启动的那个已经结束，因为刚启动的命令还没有占用它的内存。只有在 macOS 和 Linux 上才能得知空闲内存有多少；在其他系统上只有数量限制起作用。未设置时，任何调用都不等待。
+
+```yaml
+heavy:
+  count: 5
+  commands:
+    - { tool: '^bash$', command: 'blender|lake build' }
+    - { tool: '^browser_' }
+```
 
 ### 评判者能看到的此前内容
 
-有三个来源给评判者提供它所评判成果之前的内容：
+- 设置 `pictures`（该运行得到的图片所在的绝对路径文件夹）后，每个管理者、worker 和评判者都会得到其中图片文件的名称，评判者还被要求也按成果与这些图片放在一起时的样子来评判。
+- 设置 `judgePictures.keep` 后，评判者可以指名它拍下的图片以及能展示成果的其他文件，合计最多这么多个。它们会被复制到 `results/pictures/<team>/<agent>/<review>-<reached|open>/`，同一个 agent 的下一个评判者会得到它们的位置；该团队其他 agent 的评判者只会得到该团队最新的、保存有这类文件的已接受成果的文件位置。图片可以从任何路径保存，其他文件只能从工作目录内部保存；不存在的文件或大于 `judgePictures.maxBytes` 的文件会被略过，并在该 agent 的记录中注明。
+- `results/USER.md` 保存用户看到成果之后所说的话。它所涉及的团队及其内部团队中之后启动的每个 agent 和评判者都会得到它，除非设置了 `limits.userChars`，否则完整给出。
 
-- 设置 `pictures`（运行时得到的图片所在的绝对路径文件夹）后，每个评判者都会得到其中 PNG、JPEG、WebP 和 GIF 文件的名称，并被要求对每个预期结果也按成果与这些图片放在一起时的样子来评判。
-- 设置 `judgePictures.keep` 后，每个评判者可以指名最多这么多张它为成果拍下的图片，以及它制作的、能展示成果的其他文件。裁决之后，它们被复制到 `results/pictures/<team>/<agent>/<review>-<reached|open>/`，并附一个说明每个文件显示什么的 `PICTURES.md`；`results/pictures/<team>/ACCEPTED` 指名最新一份被评判者接受的成果的文件夹。下一个评判者会被指向这个已接受的文件夹，以及在它之前那次留下任务未完成的评审，并被要求为当前的成果制作同样的图片或文件，并对每个预期结果说明它是更好、相同还是更差。图片可以从任何路径保存，其他文件只能从工作目录内部保存；不存在的文件或大于 `judgePictures.maxBytes` 的文件会被略过，并在该 agent 的记录中注明。
-- `results/USER.md` 保存用户看到成果之后所说的话，来自标记为裁决的外部消息。之后的每个评判者，以及之后为某个团队启动的每个 agent，都会得到关于其团队和关于整体的条目，保留最新的，最多 `limits.userChars` 个字符。
-
+<a id="messages-from-outside"></a>
 ### 外部消息
 
-设置绝对路径文件夹 `messagesDir` 后，插件每 `messagesPollMs` 毫秒查看一次该文件夹，并按名称顺序取走每个新的 `*.json` 文件。一个文件包含 `{ "to", "text" }`，其中 `to` 是插件启动的某个 agent 的名称或一个会话 id，其文本作为来自用户的消息投递给该 agent，以 steering（中途引导）方式进入其当前轮次。之后该文件被移到 `delivered/`，或移到 `failed/` 并旁附一个说明原因的 `<file>.error.txt`。发给同一接收方的消息按该顺序逐条投递，接收消息慢的接收方只会延后它自己之后的消息。
+设置绝对路径文件夹 `messagesDir` 后，插件每 `messagesPollMs` 毫秒查看一次该文件夹，并按名称顺序接收每个新的 `*.json` 文件。先以另一个名称写文件，写完后再重命名。
 
-文件可以加上 `"verdict": true`，表示用户看到成果之后所说的话。投递之后，这些话会作为一个条目加入 `results/USER.md`：关于 `"about"` 指名的团队；`"about": "whole"` 时关于每个团队；没有 `about` 时关于被寻址 agent 的团队。没有计划在处理时的裁决，或 `about` 指名了计划中不存在的团队的裁决，会失败且不被投递。
+- `{ "text", "pictures"? }` 是用户的一行话。`pictures` 列出路径，可以是绝对路径，也可以从该文件夹写起。对它做了什么写在 `delivered/<file>.answer.txt` 中。在计划开始处理之前，该文件保持原位。
+- `{ "to", "text" }` 是发给具有该名称或会话 id 的 agent 的消息，作为来自用户的消息投递。如果此时已由别人承担该 agent 的任务，消息会交给现在承担该任务的 agent，`delivered/<file>.answer.txt` 会说明这一点。`"verdict": true` 标记用户看到成果之后所说的话：它们还会保存在 `results/USER.md` 中，关于 `"about"` 指名的团队；`"about": "whole"` 时关于每个团队；否则关于收到消息的 agent 的团队；该 agent 没有团队时，则关于每个团队。没有计划在处理，或 `about` 指名的团队不存在时，这样的消息会移到 `failed/`，且不投递任何内容。
 
-### 整体与部件
-
-各团队为一个整体制作部件的计划在 `WHOLE.md` 中声明该整体。front matter `owner:` 必填，指名制作整体的团队；该团队的第一个目标不能有 `needs`。`start:` 可选：一条在整体所在文件夹中运行的命令，它会自行结束，并在整体无法启动时失败。`open:` 可选，说明人如何打开该整体。正文说明整体是什么。`requireWhole: true` 会拒绝没有 `WHOLE.md` 的计划。
-
-有 `WHOLE.md` 时，每个 `TEAM.md` 在 front matter `part:` 中指名其团队工作所在的那一个文件夹，从运行文件夹写起。部件不能是绝对路径、不能离开运行文件夹、不能与其他团队的部件重叠，也不能是、包含或位于 `partsDir`。一个团队各目标的管理者及其雇用的 agent 会被告知整体在哪里、其团队在哪个文件夹工作，以及其团队使用的每个部件：其目标的 `needs` 中指名的每个团队的部件，附带最新的已接受版本；还没有时，附带该团队正在处理的内容。
-
-### 版本与启动检查
-
-在有整体的计划中，计划目标的管理者交付时，团队的部件文件夹被复制到 `<partsDir>/<team>/<n>/`，副本被设为只读，链接 `<partsDir>/<team>/current` 指向它。整体是 `<partsDir>/<owner>/current`，它从 `<partsDir>/<team>/current` 取得其他每个部件，绝不从团队工作所在的文件夹取得。有 `start:` 时，启动命令随后通过 shell 服务在整体所在文件夹中运行。命令失败，或运行时间超过 `startCheck.timeoutMs` 时，副本被移除，`current` 指回之前的版本，制作者收到命令输出的末尾部分（最多 `startCheck.outputChars` 个字符），不经过评判者。复制失败时，制作者也以同样方式被送回。
-
-然后评判者在整体中评判成果。评判者接受时，该版本被标记为已接受，超出最新 `versionsKept` 个的已接受版本被删除，`<partsDir>/INDEX.md` 为每个部件列出一行：其最新已接受版本、何时以及从谁那里接受、哪些团队使用它，以及其制作者说明的第一行。使用该部件的团队中正在工作的管理者会得到新版本的通知。留下未达成结果的裁决会移除副本。同一时间只有一次交付在整体中，从复制到裁决。其他团队的交付要等到 owner 的部件有了已接受版本；owner 的列表在没有已接受版本的情况下结束时，这些交付以该原因被停止。受雇 agent 的交付在整体之外单独评判。
-
-### 启动目标
-
-计划目标按以下顺序启动：制作整体的团队的第一个目标，然后是 `needs` 全部达成的目标，然后是其余目标，每组内部按计划顺序。`gating.needs: true` 时，目标只有在它需要的每个目标都达成后才启动；当没有目标在工作时，下一个目标仍在等待的列表会被结束，并以它所等待的目标作为原因。`gating.needs: false` 时，目标与它需要的目标同时启动：`needs` 只决定哪些目标先启动、以及团队会被告知哪些部件，彼此循环依赖的目标也会被接受。`goalsAtWork` 限制同时在工作的计划目标数；未设置时，只有树的在线 agent 上限起限制作用。
+每个文件都会被移到 `delivered/`，或移到 `failed/` 并旁附一个说明原因的 `<file>.error.txt`。
 
 ### 继续已停止的计划
 
-`continuePlan: true` 时，第一个 agent 不写计划，也不从本插件获得任何工具。它收到任务时，插件读取计划文件夹和 `results/STATUS.md`，从计划停下的地方接着处理，不为该 agent 发起模型请求。状态文件记录为已达成的目标保持已达成；其他每个在其列表中排在下一个且不等待任何目标的目标，以下一个名称得到一个全新的管理者；在有整体的计划中，没有评判者裁决过的副本被删除，每个 `current` 指向最新的已接受版本。未通过检查的计划以 `PLAN_INVALID` 结束该轮次，没有相符记录的计划以 `PLAN_NOT_CONTINUABLE` 结束。每个目标列表都结束后，第一个 agent 的轮次以 `blocked` 结束。
+`continuePlan: true` 时，第一个 agent 不写计划，也不从本插件获得任何工具。它收到任务时，插件读取计划文件夹，从计划停下的地方接着处理，不为该 agent 发起模型请求。`results/STATUS.md` 记录为已达成的目标保持已达成；其他每个在其列表中排在下一个的目标和每个未完成的请求都得到一个全新的管理者；用户停止的团队或请求保持停止，而用户只停止了其管理者的目标会得到一个全新的管理者。没有评判者裁决过的版本会被删除。用户在开始时提出的要求从 `results/TASK.json` 读取；在继续的运行开始时给出的其他话会单独开设一个请求。当计划未通过检查时（例如在规划者修改到一半时停止），使用该修改之前的计划，未通过的文件被移到 `results/plan-unread-<n>/`，每个 `MATERIAL.md` 保持其团队所写的内容，`PAGE.md` 会说明这一点；写到一半但能通过检查的修改会按原样处理。没有这种副本且未通过检查的计划以 `PLAN_INVALID` 结束该轮次，没有相符记录的计划以 `PLAN_NOT_CONTINUABLE` 结束。没有任何事情可做时，第一个 agent 的轮次以 `blocked` 结束。
+
+没有 `continuePlan` 时，在先前处理过的文件夹中提交的计划从每个列表的第一个目标开始。未完成的请求、用户停止或接受的内容，以及 `partsDir` 中的版本都不会被接续，之后继续新计划时也是如此；先前的帖子会被再次读取，请求、帖子和版本的编号继续递增。
 
 ### 最小配置
 
@@ -133,68 +210,30 @@ kind: "package-reference"
     judge: { agentPreset: judge }
 ```
 
-| 字段 | 默认值 | 含义 |
-|---|---|---|
-| `subagentProvider` | `spawn` | 启动每个 agent 所经由的 subagent 提供方。 |
-| `planDir` | `plan` | 计划文件夹，相对于规划者的工作目录，或为绝对路径。 |
-| `planner`、`manager`、`worker`、`judge` | 必填 | 每个角色的 `agentPreset`，以及可选的 `provider` 与 `model`，用于固定该角色的模型；未设置时，启动的 agent 沿用其父级的模型。第一个 agent 以其启动时的组合运行，因此 `planner` 作用于被召回的规划者。 |
-| `tools.plan`、`tools.hire`、`tools.handover` | `submit_plan`、`hire`、`handover` | 面向模型的工具名称。 |
-| `messageTool` | `send_message` | 在其计划处理期间，经由该工具发给无人雇用的 agent 的消息会被拒绝。 |
-| `teamSize` | `10` | 一个雇用方同时在工作的受雇 agent 的最大数量。 |
-| `judgeSeats` | `2` | 一个雇用方的受雇 agent，以及一个计划团队的各目标，同时运行的评审数。 |
-| `missesBeforeHint` | `2` | 一个任务未达成多少次之后加上雇用团队的建议。 |
-| `missesBeforeWayOut` | 关闭 | 连续多少个评判者判同一个预期结果未达成之后，通知布置任务的一方。未设置时不通知任何一方，`hire` 也没有 `replaces`。 |
-| `idleNudges` | `2` | 在任务未完成时结束轮次的 agent 连续被送回任务的次数。`0` 表示一次也不送回。 |
-| `goalAttempts` | `2` | 一个计划目标在其列表算作已停止之前交给的管理者数。 |
-| `replans` | `3` | 一次运行中召回规划者的次数。`0` 表示不召回。 |
-| `gating.needs` | `true` | 只有在 `needs` 中的每个目标都达成后才启动目标。 |
-| `goalsAtWork` | 无上限 | 同时在工作的计划目标的最大数量。 |
-| `requireWhole` | `false` | 拒绝没有 `WHOLE.md` 的计划。 |
-| `partsDir` | `parts` | 保存各部件版本的文件夹，相对于工作目录。 |
-| `startCheck.timeoutMs` | `120000` | 启动命令在多少毫秒后被停止并算作失败；至少为 `1000`。 |
-| `startCheck.outputChars` | `4000` | 显示启动命令输出的最大字符数；保留末尾部分。 |
-| `versionsKept` | `3` | 每个部件保留的已接受版本数，包括整体中的那一个。 |
-| `limits.projectChars` | `6000` | `PROJECT.md` 的最大字符数。 |
-| `limits.teamChars` | `3000` | 一个 `TEAM.md` 的最大字符数。 |
-| `limits.goalChars` | `4000` | 一个目标连同其预期结果的最大字符数。 |
-| `limits.noteChars` | `4000` | 一条备注的最大字符数。 |
-| `limits.materialChars` | `6000` | 团队 `MATERIAL.md` 被传递的最大字符数。 |
-| `limits.taskChars` | `6000` | 受雇 agent 任务的最大字符数。 |
-| `limits.accountChars` | `4000` | 交付说明以及评判者证据的最大字符数。 |
-| `limits.findingChars` | `1000` | 一条发现，以及对一个保存的文件所显示内容的说明的最大字符数。 |
-| `limits.userChars` | `4000` | 给一个评判者或受雇 agent 的用户原话的最大字符数；保留最新的条目。 |
-| `judgePictures.keep` | 关闭 | 一个评判者可以为下一个评判者指名的图片和其他文件的最大数量。未设置时不要求也不保存任何文件。 |
-| `judgePictures.maxBytes` | `4194304` | 保存的文件的最大字节数。 |
-| `messagesDir` | 关闭 | 监视来自运行之外的消息的绝对路径文件夹。 |
-| `messagesPollMs` | `2000` | 两次查看 `messagesDir` 之间的毫秒数。 |
-| `pictures` | 无 | 运行时得到的图片所在的绝对路径文件夹。 |
-| `withhold` | 无 | 组合中任何 agent 都看不到的工具名称，除非 agent 自己的作用域注册了这些工具。 |
-| `startTeams` | `true` | 计划通过检查后启动各团队。`false` 让规划者的轮次结束，以计划文件夹作为结果。 |
-| `continuePlan` | `false` | 按 `results/STATUS.md` 的记录，接手一个工作中途停止的计划。 |
-| `slotWaitMs` | `5000` | 树处于在线 agent 上限时，两次尝试启动 agent 之间的毫秒数。 |
-| `maxSlotWaitMs` | `120000` | 一次启动失败前等待在线 agent 名额的最长时间。 |
+角色可以加上 `provider` 和 `model` 来固定其模型；没有它们时，启动的 agent 沿用其父级的模型。第一个 agent 以其启动时的组合运行，因此 `planner` 作用于被召回的规划者。`answerer` 是查找答案的角色，默认与 `judge` 相同。`withhold` 指名其他插件的工具，该组合中的任何 agent（包括第一个 agent）都看不到它们；由 agent 自己的作用域注册的工具不会因此被隐藏。
 
-生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-planned-teams)是每个接受字段的穷尽式真源。加载会拒绝：有 `provider` 而没有 `model`（或反过来）的角色，不是绝对路径的 `messagesDir` 或 `pictures`，不是已存在文件夹的 `pictures`，以及是绝对路径或离开工作目录的 `partsDir`。
+本插件需要 `tools`、`subagents`、`workingDirectory`、`goals` 和 `shell` 服务。请把 subagent 运行时的 `maxDepth` 设为 3 或更大：设为 2 时，每个子任务都交给一个 worker，且没有 worker 能够雇用他人。当组合中有 [`dsh-commands`](../../interaction/commands/README.zh.md) 的命令注册表时，会注册用户的四个命令。
+
+生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-planned-teams)列出每个字段及其默认值和约束。加载会拒绝：有 `provider` 而没有 `model`（或反过来）的角色，两个同名的工具，不是绝对路径的 `messagesDir` 或 `pictures`，不是已存在文件夹的 `pictures`，是绝对路径或离开工作目录的 `partsDir` 或 `rulesFile`，以及 `heavy.commands` 下无法编译的正则表达式。
 
 ### 失败
 
-下列每个失败都作为引发它的那次调用的错误到达模型。设置 `continuePlan` 时，`PLAN_INVALID` 和 `PLAN_NOT_CONTINUABLE` 改为结束第一个 agent 的轮次。
+下列每个失败都作为引发它的那次调用的错误到达模型。设置 `continuePlan` 时，`PLAN_PROVIDER_UNAVAILABLE`、`PLAN_PROVIDER_UNSUPPORTED`、`PLAN_INVALID`、`PLAN_NOT_CONTINUABLE` 和 `PLAN_RUNNING` 改为结束第一个 agent 的轮次；错误码在 `agent/error` 事件中，Session 日志中只有消息文字。
 
 | 错误码 | 何时 |
 |---|---|
 | `PLAN_PROVIDER_UNAVAILABLE` | 配置的 subagent 提供方未注册。 |
-| `PLAN_PROVIDER_UNSUPPORTED` | 提供方不支持 agent preset 选择、深度上限或供评判者使用的结构化输出，继承父级上下文，或在某个角色指名模型时不支持模型选择。 |
+| `PLAN_PROVIDER_UNSUPPORTED` | 提供方不支持 agent preset 选择、深度上限或供评判者使用的结构化输出，继承父级上下文，或在某个角色指名模型时不支持模型选择；或者 subagent 运行时允许的 agent 层数少于两层。 |
 | `PLAN_INVALID` | 计划文件夹未通过检查；错误列出每个问题及其文件。 |
 | `PLAN_NOT_CONTINUABLE` | 设置了 `continuePlan`，而 `results/STATUS.md` 没有记录与计划相符的进展。 |
 | `PLAN_NOT_PLANNER` | 规划者以外的 agent 调用了 `submit_plan`。 |
-| `PLAN_RUNNING` | 在另一个计划的团队工作期间提交了计划。 |
-| `PLAN_TEAM_FULL` | 树在 `maxSlotWaitMs` 内一直处于在线 agent 上限。 |
-| `PLAN_SPAN_FULL` | 调用方已有 `teamSize` 个受雇 agent 在工作。 |
-| `PLAN_NO_TASK` | 不是插件为某项任务启动的 agent 调用了 `hire` 或 `handover`，或任务已交给另一个 agent 的 agent 调用了它们。 |
+| `PLAN_RUNNING` | 在另一个计划处理期间提交了计划，或要继续一个计划。 |
+| `PLAN_DIVISION_INVALID` | `divide` 或 `hire` 要分派的内容有问题，调用者的任务已结束或正由评判者处理，或者在 `hire` 的调用者之下无法启动任何 agent；错误列出每个问题，且没有分派任何内容。 |
+| `PLAN_REQUEST_OPEN` | 请求的管理者在 `take_on` 之前调用了 `divide` 或 `handover`，或调用 `take_on` 时内容有需要修正之处，或第二次调用了它；或者带有 `wants: thing` 的帖子要求的是调用者自己的任务，或在不能再开设团队时要求没有任何团队拥有的对象。 |
+| `PLAN_POST_UNKNOWN` | 帖子回复了列表中不存在的帖子。 |
+| `PLAN_NO_TASK` | 在计划中没有任务的 agent 调用了其中某个工具，或任务已交还或交给他人的 agent 调用了除 `handover` 之外的某个工具；`handover` 会回答该工作已经结束。 |
 | `PLAN_CHECK_MISMATCH` | 交付的 `check` 不是每个预期结果恰好一项。 |
 | `PLAN_ROOT_UNREAD` | 在其计划处理期间，某个 agent 通过 `messageTool` 写给了无人雇用的 agent。 |
-
-空的 `task` 或 `expected`、超过 `limits.taskChars` 的任务、无效的 `name`，或指名了调用方没有雇用过的 agent 的 `replaces`，都会让 `hire` 以参数错误失败，且不启动任何 agent。
 
 -----
 
@@ -204,59 +243,64 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-本节解释计划如何被处理、交付如何到达评判者，以及状态保存在哪里；可观察行为已在[使用本包](#use-this-package)中说明。
+本节解释插件的各个部分如何协同工作，以及状态保存在哪里；可观察行为已在[使用本包](#use-this-package)中说明。
 
 ### 设计理念
 
-计划文件夹是划分工作的唯一位置：规划者写它，之后的规划者只能通过同样的检查来改变它。从计划目标到下面若干层的受雇 agent，每项任务都带有预期结果，而制作成果的 agent 从不决定它已完成：由没有制作它的评判者决定，制作者读取该评判者的发现。每条规则只涉及一个雇用方和它雇用的 agent，或一个计划团队，因此同一份代码适用于任意规模的树。有整体的计划再增加一条规则：部件只以评判者接受的版本形式进入整体和其他团队。
+可以在独自完成任务和分派任务之间选择的 agent 会独自完成它，因此不向任何 agent 提出这个选择。它只被问到能在每个子任务里看到什么，由程序组建团队。制作成果的 agent 从不决定它已完成，而检查成果的 agent 先查看，再阅读制作者的说法。规划者、用户或 agent 要求的一切都走同一条路：一项带有预期结果的任务、一个管理者、各个子任务、评判者。每条规则只涉及一个分派方及其子任务，或一个团队，因此同一份代码适用于任意规模的树。
 
-### 处理计划
+### 席位与 agent
 
-`submit_plan` 在自己的调用内部处理计划。一个循环启动每个可以启动的目标，重写 `results/STATUS.md`，在有列表结束或目标卡住且仍有召回次数时召回规划者，并在没有目标在工作时结束仍在等待的列表；每个列表都结束后它才返回。计划目标的管理者、被召回的规划者和评判者都作为无人雇用的 agent 的子级启动，受雇 agent 作为其雇用方的子级启动。
+插件为每项任务保留一个*席位（seat）*：谁分派了它、它被分成了哪些子任务、它的预期结果、评判者认为其中哪些仍未达成，以及它的状态（`waiting`、`working`、`queued`、`judging`、`accepted`、`stopped`、`replaced`、`returned`）。席位的 agent 来去不定：在本插件使用的投递方式下，轮次结束的 agent 会被收起，由 `ctx.subagents.prompt` 带回。计划目标和请求的管理者、规划者、评判者以及查找信息的 agent 都作为无人雇用的 agent 的子级启动；子任务则在 `ctx.subagents.maintain` 内部作为其分派方的子级启动，它会为这次启动把已收起的分派方带回，而不运行它。
 
-插件启动的每个 agent 都在自己的会话中把任务作为 `goals` 服务的一个目标持有。该目标创建时为 `disarmed`，评判者接受时完成，agent 停止或其任务交给另一个 agent 时被阻塞，agent 被带回时恢复；它从不处于 `armed` 状态，因此没有 goal-round driver 会继续该 agent。对子级目标的修改通过 `ctx.subagents.maintain` 写入，结束 agent 则通过 `ctx.subagents.interrupt`。发给制作者和雇用方的消息经由 subagent 运行时由宿主撰写的提示词路径，以 steer 方式投递。
+每个席位的任务同时也是其 agent 会话中 `goals` 服务的一个目标。该目标创建时为 disarmed，评判者或用户接受成果时，或请求的管理者只作出回答或转交了原话时完成，agent 停止或其任务交给另一个 agent 时被阻塞，agent 被带回时恢复；它从不处于 armed 状态，因此没有 goal-round driver 会继续该 agent。
 
-### 队列
+### 主循环
 
-交付在每个雇用方一个队列中等待，计划目标则在每个计划团队一个队列中等待，每个队列同时评判 `judgeSeats` 个。评判者以裁决 schema 作为结构化输出启动，并在给出报告后被 dispose（资源释放）。在有整体的计划中，计划目标的交付还要逐个通过整体的单一队列：复制、启动检查、评判，然后该版本被标记为已接受或被移除。外部消息按 `to` 的每个取值各排一个队列。
+`submit_plan` 在自己的调用内部处理计划。循环启动每个可以启动的计划目标，写入 `results/STATUS.md` 和 `PAGE.md`，在有列表结束或目标卡住且仍有召回次数时召回规划者，并等待到有变化为止。没有目标、请求和规划者在工作时，它就返回。其间由一个定时器让进程保持运行，因为所有 agent 可能都在等待名额、内存或用户。
 
 ### 状态与记录
 
-agent、它们的任务和未达成次数、队列、每个目标列表的状态以及规划者召回次数，都由插件实例保存在内存中，且都不写入会话日志。计划文件夹和部件文件夹保存读者或继续的运行所需要的内容：
+各个席位、它们的计数和队列由插件实例保存在内存中，且都不写入会话日志。计划文件夹和部件文件夹保存读者或继续的运行所需要的内容：
 
 | 路径 | 内容 |
 |---|---|
-| `results/STATUS.md` | 每个目标一行：`reached`、`at work (<manager>)`、`stopped: <reason>` 或 `not started`。每次状态变化时重写。 |
-| `results/<agent name>.md` | 每个 agent 一份记录：其任务、其交付、评判者的发现以及其工作如何结束。一个 agent 雇用的 agent 的记录位于 `results/<agent name>/` 下。 |
-| `results/USER.md` | 用户看到成果之后所说的话：每条消息一个条目，格式为 `- HH:MM, about "<team>": <words>`。 |
-| `results/pictures/` | 评判者保存的文件，每次评审一个文件夹，每个团队一个 `ACCEPTED` 文件。 |
-| `results/PLAN-PROBLEMS.md` | 被召回的规划者提交、但未通过检查的每个计划的问题。 |
-| `<partsDir>/<team>/<n>/` | 部件的只读版本。被评判者接受的版本中有一个 `.accepted` 文件。 |
-| `<partsDir>/<team>/current` | 指向整体中那个部件版本的链接。 |
-| `<partsDir>/INDEX.md` | 每个部件一行，列出其最新的已接受版本。 |
+| `results/STATUS.md` | 每个计划目标一行：`reached`、`at work (<manager>)`、`stopped: <reason>` 或 `not started`。 |
+| `results/<agent name>.md` | 每个管理者和 worker 一份记录：其任务、任务如何分派、其交付、评判者的发现以及其工作如何结束。其子任务的记录位于 `results/<agent name>/` 下。 |
+| `results/TASK.json`、`results/task/` | 用户在提交计划之前写给第一个 agent 的内容，以及随附的图片。 |
+| `results/EARLIER.json` | 该文件夹中先前的计划给出过的最大请求编号，以及 `partsDir` 下每个位置的最大版本编号。继续的运行不会接续这些编号及更小编号的内容。 |
+| `results/plan/` | 最近一次被采用的计划，即运行开始时的计划，或规划者最近一次通过检查的修改之后的计划，以及此后由请求开设的团队。 |
+| `results/FOLDERS.json` | 每个工作文件夹保存着部件的哪个版本、它是从什么复制而来的，以及其中有谁未完成的工作。 |
+| `results/STOPPED`、`results/TAKEN-AS-IT-IS` | 用户停止的团队，每个附带该停止所适用的最后一个请求的编号；以及用户不经评判者就接受的目标和请求。被停止的请求在其 `STANDING.json` 中保存这一点。 |
+| `results/USER.md`、`results/pictures/`、`results/PLAN-PROBLEMS.md` | 用户看到成果之后所说的话、评判者保存的文件，以及在其规划者结束后无法使用的修改后计划的问题。 |
+| `posts/<NNNN>-answer/` | 随用户的回答一起给出的图片。 |
+| `<partsDir>/<team>/<n>/`、`<partsDir>/<team>/current` | 部件的只读版本，以及指向最新进入整体的版本的链接。进入整体的版本中有一个 `.accepted` 文件；各版本旁边的 `.last` 保存已给出的最大编号，因此不会有编号被给出两次。 |
+| `<partsDir>/whole/<n>/`、`<partsDir>/whole/<n>.parts/`、`<partsDir>/whole/current` | 合并命令制作的内容；它所得到的各部件副本，整体可能有指向它们的链接；以及指向最新采用的整体的链接。旁边的 `<n>.joined` 或 `<n>.kept` 指名进入的部件。更早的整体会被删除。 |
 
-在 macOS 上，版本用 `/bin/cp -c -R` 复制，它在 APFS 上克隆文件。在其他系统上，Node 的 `fs.cp` 请求卷进行克隆，无法克隆时完整复制。部件内部的链接按链接复制。
+整体替换的文件先以第二个名称写入再重命名，各个版本、工作文件夹、新团队的计划文件夹和保存的计划也先以第二个名称建立再重命名，因此被停止的进程不会在真实名称下留下它们写到一半的内容。直接在原处建立的有：图片的副本、供合并命令使用的部件副本、新团队文件夹在 `results/plan/` 中的副本，以及继续的运行放回原处的保存的计划。在 macOS 上，文件夹用 `/bin/cp -c -R` 复制，它在 APFS 上克隆文件；在其他系统上，Node 的 `fs.cp` 请求卷进行克隆，无法克隆时完整复制。部件内部的链接按链接复制。
 
 ### 渲染意图
 
-`submit_plan` 呈现标题为 `Submit the plan` 的通用卡片，`hire` 呈现标题为 `Hire a team` 或 `Hire a worker`、以任务作为原始输入的通用卡片，`handover` 呈现标题为 `Hand over` 的通用卡片。结果呈现通用卡片。
+每个工具都呈现通用卡片，标题指明动作，例如 `Give out 3 pieces`、`Hand over` 或 `Post`；`divide`、`hire`、`take_on` 和 `post` 以其主要文本作为原始输入显示。结果呈现通用卡片。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 配置 schema 与校验、三个工具、启动 agent、交付与评审、出路、规划者召回、继续计划，以及外部消息。 |
-| [`src/texts.ts`](src/texts.ts) | 每段模型可见文本：简报、工具回答、消息，以及评判者和规划者的第一条消息。 |
-| [`src/plan.ts`](src/plan.ts) | 读取并检查计划文件夹。 |
-| [`src/standing.ts`](src/standing.ts) | `results/STATUS.md`、管理者名称，以及读取已停止计划的进展。 |
-| [`src/order.ts`](src/order.ts) | 计划目标的启动顺序。 |
-| [`src/stuck.ts`](src/stuck.ts) | 出路背后的连续评判者计数。 |
-| [`src/lanes.ts`](src/lanes.ts) | 任务逐个运行、彼此独立的队列。 |
-| [`src/versions.ts`](src/versions.ts) | 复制、接受、移除和修复部件的版本。 |
-| [`src/parts.ts`](src/parts.ts) | 哪些团队使用哪个部件，以及 `INDEX.md`。 |
-| [`src/start-check.ts`](src/start-check.ts) | 通过 shell 服务运行启动命令。 |
-| [`src/pictures.ts`](src/pictures.ts) | 保存评判者指名的文件，以及 `ACCEPTED` 文件。 |
-| [`src/user-notes.ts`](src/user-notes.ts) | 来自外部的消息文件，以及 `results/USER.md` 中用户的原话。 |
+| [`src/index.ts`](src/index.ts) | 配置及其 schema、`submit_plan`，以及下列各部分的接线。 |
+| [`src/settings.ts`](src/settings.ts) | 经过检查并填入全部默认值的配置。 |
+| [`src/colony.ts`](src/colony.ts)、[`src/seats.ts`](src/seats.ts) | 共享状态：席位、运行、发给 agent 的消息，以及等待空闲名额的队列。 |
+| [`src/tools.ts`](src/tools.ts)、[`src/texts.ts`](src/texts.ts) | 各个工具的定义，以及模型读到的每段文本。 |
+| [`src/lists.ts`](src/lists.ts)、[`src/order.ts`](src/order.ts)、[`src/standing.ts`](src/standing.ts)、[`src/kept.ts`](src/kept.ts)、[`src/plan.ts`](src/plan.ts) | 目标列表、被召回的规划者、启动顺序、已停止计划的进展、保存的任务和计划，以及读取并检查计划文件夹。 |
+| [`src/pieces.ts`](src/pieces.ts)、[`src/division.ts`](src/division.ts) | 把任务分成子任务分派出去和收回任务，以及对分派内容的检查。 |
+| [`src/lines.ts`](src/lines.ts)、[`src/requests.ts`](src/requests.ts)、[`src/rules.ts`](src/rules.ts)、[`src/typed-lines.ts`](src/typed-lines.ts)、[`src/attached.ts`](src/attached.ts)、[`src/outside.ts`](src/outside.ts)、[`src/user-notes.ts`](src/user-notes.ts) | 计划处理期间提出的事情、规则文件，以及一行话进入的各种途径。 |
+| [`src/board.ts`](src/board.ts)、[`src/posts.ts`](src/posts.ts) | 把帖子带给它所涉及的一方，以及帖子的文件。 |
+| [`src/reviews.ts`](src/reviews.ts)、[`src/verdict.ts`](src/verdict.ts)、[`src/stuck.ts`](src/stuck.ts)、[`src/pictures.ts`](src/pictures.ts) | 评判、评判者的报告、连续评判者计数，以及评判者保存的文件。 |
+| [`src/whole.ts`](src/whole.ts)、[`src/join.ts`](src/join.ts)、[`src/versions.ts`](src/versions.ts)、[`src/parts.ts`](src/parts.ts)、[`src/folders.ts`](src/folders.ts)、[`src/copies.ts`](src/copies.ts) | 整体、合并命令、部件的版本、`INDEX.md`，以及各团队工作所在的文件夹。 |
+| [`src/starts.ts`](src/starts.ts)、[`src/briefs.ts`](src/briefs.ts)、[`src/attending.ts`](src/attending.ts)、[`src/goals.ts`](src/goals.ts)、[`src/commands.ts`](src/commands.ts) | 启动和结束 agent、每个 agent 首先被告知的内容、跟踪它们的轮次、它们的目标，以及它们的后台命令。 |
+| [`src/outage.ts`](src/outage.ts)、[`src/stillness.ts`](src/stillness.ts) | 无法请求到模型的 agent，以及检查是否还有 agent 在工作。 |
+| [`src/heavy.ts`](src/heavy.ts)、[`src/places.ts`](src/places.ts)、[`src/lanes.ts`](src/lanes.ts) | 占用大量资源的命令的名额、按优先次序发放的名额，以及任务逐个运行的队列。 |
+| [`src/page.ts`](src/page.ts)、[`src/showing.ts`](src/showing.ts)、[`src/records.ts`](src/records.ts) | `PAGE.md`、向 agent 展示其中的哪些内容，以及 `results/` 下的文件。 |
 | [`src/error.ts`](src/error.ts) | `PlannedTeamsError` 及其错误码。 |
 
 </details>
@@ -269,14 +313,11 @@ agent、它们的任务和未达成次数、队列、每个目标列表的状态
 以下页面涵盖本包所依赖的服务，以及为其工具和配置生成的参考。
 
 - [subagent 子系统](../../../docs/subsystems/subagent.zh.md)——子 agent 如何启动、命名、受限和寻址。
-- [subagent 运行时](../../subagent/subagent/README.zh.md)——`ctx.subagents` 服务、它的提供方、在线 agent 上限，以及本包用来向 agent 发消息、修改和结束 agent 的操作。
-- [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md)——`send_message`，agent 用它写给自己的雇用方和自己雇用的 agent。
+- [subagent 运行时](../../subagent/subagent/README.zh.md)——`ctx.subagents` 服务、它的深度上限和在线 agent 上限。
 - [agent preset](../../preset/agent-preset/README.zh.md)——每个角色的 `agentPreset` 如何组合出一个 agent。
-- [goal 服务](../../goal/goal/README.zh.md)——每个启动的 agent 在其会话中持有的目标。
-- [shell 服务](../../shell/shell/README.zh.md)——运行启动检查的执行器。
+- [shell 服务](../../shell/shell/README.zh.md)——运行合并命令的执行器。
 - [`tool-hire`](../tool-hire/README.zh.md)——按部署列出的角色雇用、带评审、不需要计划文件夹。
-- [工具目录条目](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-planned-teams)——三个工具的生成描述和 schema。
-- [配置目录条目](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-planned-teams)——每个接受的配置字段。
+- [工具目录条目](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-planned-teams)——`submit_plan` 的生成描述和 schema。
 - [实验状态](../README.zh.md#status)——实验组承诺什么、不承诺什么。
 
 -----
@@ -288,11 +329,11 @@ agent、它们的任务和未达成次数、队列、每个目标列表的状态
 
 #### 模型看到什么
 
-生成的[工具目录条目](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-planned-teams)展示了三个定义。`submit_plan` 不带参数，其描述指名 `planDir` 和 `partsDir`，并说明 `WHOLE.md` 和 `TEAM.md` 的 front matter。`hire` 接受 `role`、`name`、`task` 和 `expected`，其描述指名 `teamSize`，`missesBeforeWayOut` 增加 `replaces` 参数。`handover` 接受 `account` 和 `check`。三个名称来自 `tools`。
+生成的[工具目录条目](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-planned-teams)展示 `submit_plan`，这是第一个 agent 看到的唯一定义；其描述指名 `planDir` 和 `partsDir`，并说明 `WHOLE.md` 和 `TEAM.md` 的 front matter。[`src/tools.ts`](src/tools.ts) 定义其他工具，它们只存在于插件启动的 agent 的作用域中：管理者有 `divide`、`handover` 和 `post`，尚无对象的请求的管理者另有 `take_on`，worker 有 `hire`、`handover` 和 `post`，评判者有 `maker_account`。名称来自 `tools`。
 
 #### Token 影响
 
-工具可见时，每个请求都会产生固定的 schema 开销。规划者只看到 `submit_plan`，管理者和 worker 看到 `hire` 和 `handover`。
+工具可见时，每个请求都会产生固定的 schema 开销。没有 agent 能看到全部定义。
 
 #### KV Cache 影响
 
@@ -302,21 +343,21 @@ agent、它们的任务和未达成次数、队列、每个目标列表的状态
 
 #### 模型看到什么
 
-管理者或 worker 以一条由带标题小节组成的用户角色消息开始：`# Project`、计划目标的管理者才有的 `# Your team`、`# Notes`、`# The material, as your team has read it`、`# What the user said after seeing the result`、`# The whole and the parts`、`# Your task`、`# Expected results`，以及之前交给过别人的工作才有的 `# Work on this goal before you` 或 `# Work on this task before you`，其中带有评判者的发现和记录的路径。计划目标的管理者还会被要求把材料显示的内容写进其团队的 `MATERIAL.md`。没有内容的小节被省略。
+管理者或 worker 以一条由带标题小节组成的用户角色消息开始，顺序如下：`# What the user asked for, word for word`、`# The pictures`、`# What the user has asked for since`、`# What the user said after seeing the result`、`# Project`、`# Your team`（只有计划目标或请求的管理者才有）、`# Notes`、`# The material, as your team has read it`、`# What others found out`、`# The whole and the parts`、`# What your task is a part of`、`# Your task`、`# What could already be seen inside it`、`# What you use from others`、`# Expected results`；之前有人做过的工作还有 `# Work on this goal before you`（计划目标）或 `# Work on this task before you`（请求或子任务），其中带有评判者的发现和记录的路径；计划目标的管理者还有 `# What your team is told about the material`，它要求编写 `MATERIAL.md`。尚无团队的请求的管理者会在其任务之前得到 `# The things and their teams` 和 `# The latest requests, and what became of them`，并在末尾得到要求调用 `take_on` 的 `# First`；它随 `take_on` 的结果得到关于该对象的小节。对于用户已经接受的工作，`# First` 要求管理者交付已有的内容。没有内容的小节被省略。
 
 #### Token 影响
 
-每个小节受 `limits` 下对应字段的约束，因此第一条消息受它们之和的约束。每个启动的 agent 都要在自己的 preset 中付出一个全新上下文的开销。
+用户在提交计划之前所写的内容完整给出，用户之后提出的、关于该 agent 的团队或其外层团队的每个请求，其工作所属的请求，以及其管理者一并处理的每个请求，也完整给出；对其他请求和已停止的请求，agent 只得到对所有工作有效的句子。`pictures` 中文件的名称、`WHOLE.md` 的 `open:` 和 `join:` 行，以及分派方在 `what` 之外对子任务所写的内容没有上限；制作整体的团队的管理者会为直接位于 `teams/` 之下的每个团队得到一项。其他小节受 `limits` 或 `shown` 下对应字段的约束；用户看到成果之后所说的话只有在设置了 `limits.userChars` 时才有上限。每个启动的 agent 都要在自己的 preset 中付出一个全新上下文的开销。
 
 #### KV Cache 影响
 
-每个启动的 agent 都有独立的请求缓存。其对话的任何内容都不会进入其雇用方的请求前缀。
+每个启动的 agent 都有独立的请求缓存。其对话的任何内容都不会进入分派任务一方的请求前缀。
 
 ### 工具结果
 
 #### 模型看到什么
 
-`hire` 返回 agent 的名称，并说明它独立工作以及雇用方何时会得到它的消息。`submit_plan` 在运行结束时返回，每个团队一行，写明达成的目标以及列表停止的原因。`handover` 返回若干文本之一：带有自查要求的预期结果、该自查中未满足的结果，或结束轮次的回答之一。交给评判者的交付得到的回答是固定的：
+`divide` 返回每个子任务由谁做、它成为了团队还是交给了一个 agent，以及管理者何时会再次被调用。`hire` 返回承担该部分的 agent 的名称。`take_on` 返回关于该对象的已知内容。`post` 返回帖子的编号以及它去了哪里。`submit_plan` 在运行结束时为每个团队和用户的每个请求各返回一行；被召回的规划者会立即被告知计划已通过检查并被采用。`handover` 返回带有自查要求的预期结果、该自查中未达成的结果，或结束轮次的回答之一。交给评判者的交付得到的回答是固定的：
 
 ##### 交给评判者的交付
 
@@ -326,41 +367,41 @@ Handed over. A judge will check it against the expected results, and you will ge
 
 #### Token 影响
 
-`hire` 的结果只有几十个 token。自查要求会重复预期结果，对未满足自查的回答会重复未满足的发现。
+大多数结果只有几十个 token。自查要求会重复预期结果，`take_on` 会加上一次关于该对象的小节。
 
 #### KV Cache 影响
 
 仅追加；新增可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
-### 发给制作者和雇用方的消息
+### 发给制作者和分派方的消息
 
 #### 模型看到什么
 
-制作者和雇用方读到以用户身份投递的用户角色消息：评判者的发现和要做的修改；`missesBeforeHint` 次未达成之后雇用团队的建议；失败的启动检查及命令输出的末尾；无法复制的部件；雇用方收到的受雇 agent 工作被接受的通知，附带说明以及评判者查看了什么；任务未完成就停止的受雇 agent 及其最后的话；带有 `replaces` 出路的卡住任务；团队所用部件的新已接受版本；以及外部消息的原文。
+制作者和分派方读到作为来自用户的消息投递的用户角色消息：评判者的发现和要做的修改，也包括在评判者查看期间发生变化的任务；失败的合并命令及其输出的末尾部分；先进入整体的同一部件的版本；已完成、已停止、未能启动、卡住、被交还、被用户停止或长时间在工作的子任务，以及对它可以采取的做法；该团队所使用部件的新版本；该 agent 要一并处理的请求的原话，或由别人在同一对象上处理的请求的原话；关于该 agent 所做对象的帖子、对它自己帖子的回答，以及它所要求的某样东西：现已就绪、连续几个评判者都判其未达成、其实只是一个问题，或不会到来；对所有工作有效或已被替代的用户句子；不再有任何 agent 在工作；它的模型又可以请求了；以及外部消息的文本，逐字给出。
 
 #### Token 影响
 
-每条消息受其所携带的说明、发现和输出上限的约束。制作者每次裁决收到一条，雇用方每个被接受、停止或卡住的受雇 agent 收到一条。
+每条消息受它所携带的说明、发现和输出上限的约束；用户的话、外部消息以及它所重复的预期结果完整给出。
 
 #### KV Cache 影响
 
 仅追加；新增可见内容位于可复用请求前缀之后，不会使现有 KV Cache 条目失效。
 
-### 轮次在任务未完成时结束时的通知
+### 通知
 
 #### 模型看到什么
 
-即将在任务未完成、且没有受雇 agent 在工作时结束轮次的 agent，会读到一条来源类型为 `planned-teams`、形式为 `notice` 的用户角色消息，轮次继续。以雇用方为 `alpha-01` 的受雇 agent 为例：
+将要在任务未完成、且没有任何内容正在到来时结束轮次的 agent 会读到一条用户角色消息，其来源 kind 为 `planned-teams`、form 为 `notice`，轮次继续。尚未调用 `take_on` 的请求管理者得到另一条指名 `take_on` 的通知。同样的 form 也用于：关于仍在运行的后台命令的询问、对话被压缩后再次给出的任务原话，以及对第一个 agent 而言，用户输入给它的一行话后来怎样了：
 
-##### 发给受雇 agent 的通知
+##### 发给任务未完成的 agent 的通知
 
 ```markdown
-Your task is still open: nothing counts as done until handover has accepted it. Go on with it and hand over when your result meets the expected results. If something stops you that you cannot get past, tell "alpha-01" what it is in one message and end your turn.
+Your task is still open: nothing counts as done until handover has accepted it. Go on with it and hand over when your result meets the expected results. If it cannot be done as asked, hand over that instead, with handover and `cannot`.
 ```
 
 #### Token 影响
 
-每条通知约六十个 token，连续最多 `idleNudges` 条。
+每条通知约六十个 token，连续最多 `idleNudges` 条。每次对话被压缩后，任务的原话会再给出一次。
 
 #### KV Cache 影响
 
@@ -370,46 +411,46 @@ Your task is still open: nothing counts as done until handover has accepted it. 
 
 #### 模型看到什么
 
-评判者的第一条消息自成一体：`# What the user asked for, word for word`、用户之后的话、项目、给评判者的备注、`# What was asked`、`# Expected results`、团队的材料、运行得到的图片、此前保存的图片和文件、成果在整体中评判时的 `# The whole`、制作者的说明和自查，以及上一次评审。它以一条指示结尾：在文件和运行中的成果里检查每个预期结果，而不是在制作者的话里。回复以结构化输出捕获，包含每个预期结果一条发现、修改、证据，以及设置 `judgePictures.keep` 时要保存的文件。
+评判者的第一条消息本身是完整的：每个 agent 都会得到的用户原话、`# Project`、给评判者的备注、`# What the maker was given to do`、对子任务而言带有其他每个子任务第一行的 `# What it is a piece of`、带有制作者略去的内容及原因的 `# Expected results`、`# The material, as the maker's team has read it`、`# The pictures`、`# Pictures and files of this part from before`、对成为版本的交付而言的 `# What the whole is` 以及带有整体和之前版本的 `# Where to look`，以及 `# Where the maker says the result is`。制作者的说明、制作者的自查以及上一次评审作为 `maker_account` 的结果给出。报告以结构化输出的形式捕获，对每个预期结果给出一条发现，并给出要做的修改、依据、该版本是否比之前的更接近，以及在设置 `judgePictures.keep` 时要保存的文件。
 
 #### Token 影响
 
-每个评判者都要付出一个全新上下文的开销。任务、说明、发现、材料和用户的话受 `limits` 约束；用户的任务完整给出。
+每个评判者都要付出一个全新上下文的开销。用户的原话完整给出，任务、说明、发现和材料受 `limits` 约束。
 
 #### KV Cache 影响
 
-每个评判者都有独立的请求缓存，并在给出报告后被 dispose。
+每个评判者都有独立的请求缓存，并在给出报告后被 dispose（资源释放）。
 
-### 被召回的规划者
+### 查找信息的 agent 与被召回的规划者
 
 #### 模型看到什么
 
-被召回的规划者以 `# What was asked for, word for word` 开始，然后是 `# Where the plan stands`——每个已结束的列表和每个卡住的目标各一行，然后是计划及其记录的路径，以及它在调用 `submit_plan` 之前可以改变什么。
+查找答案的 agent 以 `# The question`、`# What is being made`、`# Where to look` 和 `# Your answer` 开始，并以结构化输出的形式报告答案。被召回的规划者以 `# What was asked for, word for word` 开始，然后是带有最近 `shown.requests` 个请求（经过缩短）的 `# What the user has asked for since`、`# Where the plan stands`（每个已结束的列表，以及目标卡在其上的每个预期结果，各一行）和 `# The things and who is at work on them`，然后是计划及其记录的路径，以及它在调用 `submit_plan` 之前可以改变什么，和改动正在工作的目标的文件会带来什么结果。
 
 #### Token 影响
 
-每次召回一个全新上下文，一次运行中最多 `replans` 次。用户的任务完整给出。
+每有一个问题没有得到正在工作的 agent 的回答，就付出一个全新上下文；每次召回也付出一个，一次运行中最多 `replans` 次。
 
 #### KV Cache 影响
 
-每个被召回的规划者都有独立的请求缓存。
+每个都有独立的请求缓存。
 
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
+这些限制说明本包尚不支持什么，或尚未用于什么。它们是当前约束，不是任务积压。
 
-这些限制说明本包尚未支持什么或尚未用于什么。它们是当前约束，不是任务积压。
-
-- **还没有付费运行用过最新的设置**——还没有使用真实模型的运行用过出路、保存的输出、部件版本或启动检查。
-- **副本没有大小限制**——在 macOS 上，版本用 `/bin/cp -c -R` 复制，它在 APFS 上克隆文件；在其他系统上，Node 的复制只在卷支持时克隆，否则完整复制。没有任何机制限制部件的大小，因此在不支持克隆的卷上，大部件的每个保留版本都会再次占用其完整大小。
-- **`gating.order` 尚未实现**——一个团队的目标总是逐个启动；后面的目标不能与同一团队前面的目标同时启动。
-- **状态只保存在内存中**——agent、未达成次数、队列和列表状态在进程结束时丢失。`continuePlan` 从 `results/STATUS.md` 以全新的管理者继续，而不是从 agent 的对话继续。
-- **评判者工作期间 `current` 指向未裁决的副本**——从交付的复制到其裁决之间，`<partsDir>/<team>/current` 指向一个没有评判者接受过的版本，在这段时间读取该部件的 agent 读到的就是它。
-- **裁决是模型的评判**——除了启动检查，没有任何机制确定性地检查评判者的发现，两个评判者可能对同一份成果作出不同评判。
-- **文本要求 agent 发送消息**——简报和通知让 agent 写给自己的雇用方，这需要角色 preset 中有 `send_message` 这样的消息工具。
-- **外部消息只能通过会话 id 到达无人雇用的 agent**——`to` 只解析插件启动的 agent 的名称；无人雇用的 agent 只能通过其会话 id 到达。
-- **没有组合测试或录制的会话**——测试把计划检查、启动顺序、队列、卡住计数、启动检查、版本、保存的文件、用户的话和文本作为单独的模块覆盖。没有测试调用 `apply`、运行这些工具或其流程，或通过 Loader 启动本插件，也没有录制会话快照覆盖其模型可见文本。
+- **尚无使用真实模型的运行用过它**——请求、帖子、程序在团队与 worker 之间的选择以及合并命令都只用脚本化的 agent 运行过。更多或更深的团队能否带来更好的结果，尚未得到证明。
+- **第一次划分由规划者决定**——计划以哪些团队开始，只取决于规划者的文件；插件的规则从第一次 `divide` 起适用。
+- **子任务里有什么取决于分派方的说法**——插件统计分派方指名的内容，看不到分派方遗漏了什么。只指名一件事的分派方得到一个 worker。
+- **反对意见没有自己的途径**——认为某个已接受版本有误的 agent 可以在帖子中提出需要，由该团队作为请求来回应；没有任何途径把一个版本再取出来。
+- **人在帖子文件中输入的内容不会被读取**——帖子从内存写出，因此手工加在 `## Answers` 之下的文本会被覆盖。应使用 `/answer`。
+- **状态只保存在内存中**——继续的运行根据文件启动全新的管理者；agent 只存在于对话中而没有写下来的内容会丢失。
+- **副本没有大小限制**——没有任何机制限制部件的大小；在不支持克隆的卷上，大型部件每个保留的版本，以及每个保留的整体旁边所有部件的副本，都会再次占用其完整大小。
+- **`heavy` 之下的命令按调用的文本匹配**——由脚本以其他名称启动的占用大量资源的程序不会被发现。
+- **裁决是模型的评判**——除合并命令外，没有任何机制检查评判者的发现，两个评判者可能对同一个成果作出不同的评判。
+- **没有录制的会话**——各流程在真实运行时中以脚本化的 agent 测试；没有录制会话快照覆盖模型可见文本。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -419,6 +460,6 @@ Your task is still open: nothing counts as done until handover has accepted it. 
 
 本开发备注是维护者的工作上下文：尚未决定的开放方向。它明确不具权威性——已交付的行为、限制与既定理由以上文和包代码为准。
 
-开放方向：`gating.order`，使团队后面的目标可以与前面的目标同时启动；部件副本的大小限制；把运行状态保存在会话日志中，使恢复的会话能够继续它；以及带录制会话、通过 Loader 启动的组合测试。
+开放方向：在分派的每一层都有合并命令；单独可用、放在一起却失败的两个版本；另一个团队希望改变的某个团队的检查；在几分钟内给用户一个答复，说明正在进行的、关于同一对象的工作会怎样；把运行状态保存在会话日志中，以便恢复的会话能够继续它；以及一个录制的会话。
 
 </details>
