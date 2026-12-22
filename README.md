@@ -45,7 +45,7 @@ flowchart TD
 | Part | What it adds |
 |---|---|
 | [`tool-hire`](packages/experimental/tool-hire/README.md) | The `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent. When configured, a `clone` tool starts a copy of the caller with one task. |
-| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) | Teams that work from a plan folder. `submit_plan` checks the plan and gives each team's goals, in order, to fresh managers; `handover` gives a result, with the maker's own check, to a fresh judge. |
+| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) | Teams that work from a plan folder and open further teams while the work goes on. Whoever gives out a piece of work says what is inside it: the program makes a team of a piece with two or more things inside and gives any other to one worker, on every level. `/new-team <what you want>` opens a goal during a run. Each result is joined with the newest version of every other part and checked by a fresh judge. |
 | [Subagent runtime](packages/subagent/subagent/README.md) | Keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)). |
 | [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) | Web search through OpenRouter, for deployments that reach their models there. |
 | [`DSH_HTTP2=off`](apps/cli/reference/README.md) | A launch setting that gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once. |
@@ -53,7 +53,7 @@ flowchart TD
 
 ### State
 
-Tentacles is unfinished. The hire tool, the planned teams and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on two kinds of job: building a browser game from a short written task, with about 45 agents at work at once, and building a 3D scene in Blender from a photograph. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep.
+Tentacles is unfinished. The hire tool, the planned teams and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on two kinds of job: building a browser game from a short written task, with about 45 agents at work at once, and building a 3D scene in Blender from a photograph. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep. These runs used earlier versions of the planned teams; the current one has been run with scripted agents only.
 
 The rest of this page is the DeepSeek Harness README.
 
