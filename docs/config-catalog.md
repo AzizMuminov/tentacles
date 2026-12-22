@@ -6052,38 +6052,70 @@ export interface Config {
   planDir?: string
   /** The planner: the agent nobody hired, and every planner called back when goal lists end. */
   planner: RoleConfig
-  /** Managers: one per plan goal, and one per hired team. */
+  /** Managers: one per plan goal, per request, and per piece that is several things. */
   manager: RoleConfig
-  /** Workers a manager or a worker hires. */
+  /** Workers: one per piece that is not. */
   worker: RoleConfig
   /** Judges; every review starts a fresh one. */
   judge: RoleConfig
+  /** Agents that look up the answer to a question nobody at work could be asked. Default: as `judge`. */
+  answerer?: RoleConfig | undefined
   /** Names of the tools this plugin registers. */
   tools?: {
-    /** Default `submit_plan`. */
+    /** Hands the plan folder over. Default `submit_plan`. */
     plan?: string
-    /** Default `hire`. */
+    /** A manager says what a request is about. Default `take_on`. */
+    takeOn?: string
+    /** A manager gives out its goal. Default `divide`. */
+    divide?: string
+    /** A worker gives out a part of its task. Default `hire`. */
     hire?: string
-    /** Default `handover`. */
+    /** Hands over the result of a task. Default `handover`. */
     handover?: string
+    /** A judge reads what the maker says. Default `maker_account`. */
+    account?: string
+    /** Asks a question, asks for something, or leaves a finding. Default `post`. */
+    post?: string
   }
   /** Name of the tool agents write to each other with; a message to the planner through it is refused. Default `send_message`. */
   messageTool?: string
-  /** The most hired agents one hirer has at work at a time. Default 10. */
+  /**
+   * The most pieces of one divider that are at work at a time; further pieces wait and start as others end.
+   * Default 10.
+   */
   teamSize?: number
-  /** Reviews of one hirer's hires that run at a time. Default 2. */
+  /**
+   * The most teams agents open under one request. Once that many are open, a further piece goes to one worker,
+   * whatever can be seen inside it, and `PAGE.md` in the plan folder says so.
+   */
+  teams?: {
+    /** Under a request of the user. Default 10. */
+    perRequest?: number
+    /** Under the first task. Default 40. */
+    firstTask?: number
+  }
+  /** Reviews of one divider's pieces that run at a time. Default 2. */
   judgeSeats?: number
-  /** Misses of one task after which the advice to hire a team is added. Default 2. */
+  /**
+   * Times judges have sent one task back after which its maker is also told to consider whether it is several pieces of
+   * work: a manager gives out what is still open, a worker hands over that it is several. Default 2.
+   */
   missesBeforeHint?: number
   /**
    * Judge verdicts in a row that leave the same expected result of a task not reached, after which whoever gave the
-   * task is told as well: the hirer, who may hire in the agent's place through the hire tool's `replaces`, or a
-   * planner called back for a plan goal, whose change of the goal gives it to a new manager. The maker goes on
-   * working either way. Unset: nobody else is told, and the hire tool has no `replaces`.
+   * task is told as well: the divider, who may give the task out again in another way; a planner called back for a
+   * plan goal, whose change of the goal gives it to a new manager; the user, on the page, for a request. The maker
+   * goes on working either way. Unset: nobody else is told.
    */
   missesBeforeWayOut?: number
   /** Times in a row an agent that ends its turn with its task open is sent back to it. Default 2. */
   idleNudges?: number
+  /**
+   * Milliseconds after which an agent that has ended its turn while a command it started goes on is asked about the
+   * command, and again after as long. Its turn stays open until the command has ended, or until others wait for its
+   * place and it has nothing to do but wait for them. Default 1200000.
+   */
+  commandCheckMs?: number
   /** Managers one plan goal is given before its list counts as stopped. Default 2. */
   goalAttempts?: number
   /** Times a planner is called back in one run. Default 3. */
@@ -6106,9 +6138,12 @@ export interface Config {
    * with `WHOLE.md`; no team's `part` may be it, hold it or lie in it. Default `parts`.
    */
   partsDir?: string
-  /** The start check of a plan whose `WHOLE.md` names a `start` command, run after each plan goal's hand-over was put in the whole. */
-  startCheck?: {
-    /** Milliseconds after which a start command that has not ended is stopped and counts as failed. Default 120000. */
+  /**
+   * The joining command of a plan with `WHOLE.md`, run at every hand-over of a part in a folder of its own that
+   * holds the new version beside the newest accepted versions of all other parts.
+   */
+  joining?: {
+    /** Milliseconds after which a command that has not ended is stopped and counts as failed. Default 120000. */
     timeoutMs?: number
     /** The most characters shown of what the command printed; the end is kept. Default 4000. */
     outputChars?: number
@@ -6119,7 +6154,7 @@ export interface Config {
   limits?: {
     /** `PROJECT.md`. Default 6000. */
     projectChars?: number
-    /** One `TEAM.md`. Default 3000. */
+    /** One `TEAM.md`, and what `WHOLE.md` says of the whole. Default 3000. */
     teamChars?: number
     /** One goal with its expected results. Default 4000. */
     goalChars?: number
@@ -6127,13 +6162,13 @@ export interface Config {
     noteChars?: number
     /** What is passed on of a team's own `MATERIAL.md`. Default 6000. */
     materialChars?: number
-    /** A hired agent's task. Default 6000. */
+    /** The task of one piece. Default 6000. */
     taskChars?: number
     /** A hand-over account, and a judge's evidence. Default 4000. */
     accountChars?: number
     /** One finding of a check or a review, and what a judge says one of its pictures shows. Default 1000. */
     findingChars?: number
-    /** What the user said after seeing the result, as one judge or hired agent is given it; the newest entries are kept. Default 4000. */
+    /** What the user said after seeing the result, as one agent is given it; the newest entries are kept. Unset: all of it. */
     userChars?: number
   }
   /**
@@ -6151,20 +6186,23 @@ export interface Config {
     maxBytes?: number
   }
   /**
-   * Absolute folder watched for messages from outside the run. Each `*.json` file holds `{ "to", "text" }`,
-   * where `to` is an agent's Session id or name; it is delivered as a message from the user and moved to
-   * `delivered/` or `failed/`. A file may add `"verdict": true` for words the user said after seeing the result:
-   * they are then also kept word for word in `results/USER.md` and given to every later judge and hired agent of
-   * the team named in `"about"`, or of every team for `"about": "whole"`; without `about` they are about the
-   * addressed agent's team. Unset: no folder is watched.
+   * Absolute folder watched for what comes from outside the run. A `*.json` file with `{ "text", "pictures"? }`
+   * holds a line of the user: `/new-team <words>`, `/stop <team, agent or request>`, `/accept <team, agent or
+   * request>`, `/answer <number of a post> <text>`, or a request in plain words. `pictures` lists the paths of
+   * pictures that belong to it, absolute or from the folder. What was done stands in a text file beside the moved
+   * file. A file with `{ "to", "text" }` is a message for the agent with that Session id or name, delivered as a
+   * message from the user. It may add `"verdict": true` for words the user said after seeing the result: they are
+   * then also kept word for word in `results/USER.md` and given to every later agent of the team named in `"about"`,
+   * or of every team for `"about": "whole"`; without `about` they are about the addressed agent's team. Every file
+   * moves to `delivered/` or `failed/`. Unset: no folder is watched.
    */
   messagesDir?: string
   /** Milliseconds between two looks into `messagesDir`. Default 2000. */
   messagesPollMs?: number
   /**
-   * Absolute folder of the pictures the run was given. Every judge is given the names of the pictures in it when it
-   * starts, and is asked to judge each expected result also by how the result looks beside them. Unset: judges are
-   * given no pictures.
+   * Absolute folder of the pictures the run was given. Every manager, worker and judge is given the names of the
+   * pictures in it when it starts, and a judge is asked to judge each expected result also by how the result looks
+   * beside them. Unset: nobody is given pictures.
    */
   pictures?: string
   /**
@@ -6182,22 +6220,82 @@ export interface Config {
    */
   continuePlan?: boolean
   /**
+   * Whether the work stays open once every goal list has ended and nothing asked for is left, so that later lines of
+   * the user are taken up. The first agent's turn then ends only from outside. Default false.
+   */
+  stayOpen?: boolean
+  /** How much of the running work an agent is shown when it starts. */
+  shown?: {
+    /** The most teams the manager of a new request is shown; the page has all. Default 40. */
+    teams?: number
+    /** The most of the latest requests it is shown. Default 12. */
+    requests?: number
+    /** The most findings about its thing that an agent starts with. Default 5. */
+    posts?: number
+  }
+  /**
+   * File in the working directory for what holds for all work from now on: one line for each sentence of the user, or
+   * of a goal of the plan, that was said to hold. Agents are given the file as project instructions when the
+   * composition's plugin for those is set to read it. Default `CONTEXT.md`.
+   */
+  rulesFile?: string
+  /**
+   * Tool calls that need much of the machine: each waits until one of `count` places is free, and none but the first
+   * starts while less than `freeMemoryPercent` of the memory is free. The joining command takes a place as well.
+   * Unset: nothing waits.
+   */
+  heavy?: {
+    /** How many run at a time. */
+    count: number
+    /** Which calls. */
+    commands: {
+      /** Regular expression that finds the tool's name. */
+      tool: string
+      /** Regular expression that finds the call's `command` argument. Unset: every call of the tool. */
+      command?: string
+    }[]
+    /** Percent of the memory that has to be free. Default 10. */
+    freeMemoryPercent?: number
+    /** Milliseconds between two looks at the memory while a call waits for it. Default 5000. */
+    pollMs?: number
+  } | undefined
+  /**
    * Names of tools that other plugins offer to every agent and that no agent of this composition is shown: the
    * planner, managers, workers, judges and the copies they make. A tool an agent's own scope registers, such as
    * a browser tool, is not hidden by it. Default: none.
    */
   withhold?: string[]
-  /** Milliseconds between two tries to start an agent while the tree is at its live-agent limit. Default 5000. */
+  /**
+   * Milliseconds between two tries to start or wake an agent while the tree is at its live-agent limit. It waits in
+   * line until there is a place. Default 5000.
+   */
   slotWaitMs?: number
-  /** Milliseconds after which such a start gives up. Default 120000. */
-  maxSlotWaitMs?: number
+  /**
+   * What is done when a model cannot be asked, after the provider's own tries: the agent keeps its task and is asked to
+   * go on after a pause, and the page says since when no model has answered.
+   */
+  outage?: {
+    /** Milliseconds until the first try. Each failure in a row doubles the pause, up to ten times as much. Default 30000. */
+    pauseMs?: number
+    /**
+     * How often in a row an agent is asked again; it counts as stopped at the next failure. An agent whose request is
+     * refused for what it holds, such as a conversation that is too long, is not asked again. Default 40, which takes
+     * about three hours.
+     */
+    times?: number
+  }
+  /**
+   * Milliseconds for which tasks are open and nobody is at work, after which the agents that wait, the lowest ones
+   * first, are told that what they wait for will not come by itself. Default 60000.
+   */
+  stillMs?: number
 }
 
 /** How the agents of one role are started. */
 export interface RoleConfig {
   /** Preset the role's agents are composed from. */
   agentPreset: string
-  /** Model provider for the role's agents; set together with `model`, or leave both out to follow the hirer's. */
+  /** Model provider for the role's agents; set together with `model`, or leave both out to use those of the agent that starts them. */
   provider?: string
   /** Model for the role's agents; set together with `provider`. */
   model?: string

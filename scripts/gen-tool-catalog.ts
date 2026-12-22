@@ -703,9 +703,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
-      'This boot starts the planner, whose one tool is `submit_plan`; each manager and worker that a running plan starts gets `hire` and `handover` instead. '
-      + 'The three tool names, the plan folder and the four role presets come from deployment config; this boot uses the defaults. '
-      + '`missesBeforeWayOut` adds `replaces` to `hire`, and `judgePictures.keep` adds a `pictures` array to the judges\' report.',
+      'This boot starts the planner, whose one tool is `submit_plan`. Of the agents a running plan starts, a manager gets `divide`, `handover` and `post`, '
+      + 'and `take_on` when it is there for a request that names no thing yet; a worker gets `hire`, `handover` and `post`; a judge gets `maker_account`. '
+      + 'The tool names, the plan folder and the role presets come from deployment config; this boot uses the defaults. '
+      + '`judgePictures.keep` adds a `pictures` array to the judges\' report.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-skill',
