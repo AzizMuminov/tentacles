@@ -5378,6 +5378,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{LlmError} when the LLM runtime rejects the selected route or effort.', '{SubagentError} when access or child availability fails; PERSISTENCE_UNCONFIRMED means the choice may have changed but durability is unknown.'],
       },
       {
+        signature: 'async maintain<T>( childId: SessionId, authority: SubagentInterruptAuthority, signal: AbortSignal, change: (agent: Agent) => T | Promise<T>, ): Promise<T>',
+        description: 'Change a child\'s durable state through its live Agent without running it, adding a message, or taking a capacity slot. A resident child is changed in place, after the child\'s earlier operations; a cold child is restored for maintenance only, under its live subagent tree root, and released before return. The restoration publishes no `subagent/start` or `subagent/end` and sends no completion notice; its `agent/created` listeners run as on any restoration and must not give the Agent input.',
+        parameters: [{ name: 'childId', description: 'durable continuable child Session id.' }, { name: 'authority', description: 'trusted user operation or exact live creation ancestor.' }, { name: 'signal', description: 'cancellation before the change runs.' }, { name: 'change', description: 'runs once with the child\'s live Agent and writes through its Session.' }],
+        returns: 'the change\'s result after the child\'s Session is flushed.',
+        throws: ['{SubagentError} when access or child availability fails; CONTINUATION_UNAVAILABLE when the child has pending input or receives input while restored; PERSISTENCE_UNCONFIRMED when the change ran but no durability listener confirmed the flush.'],
+      },
+      {
         signature: 'async drainDescendants(parents: readonly Agent[]): Promise<void>',
         description: 'Close admission and stop all instances in the selected subagent trees, then await pending startup and cleanup. Ordinary members are ignored. The cutoff lasts until each exact root leaves the registry; unrelated subagent trees remain live.',
         parameters: [{ name: 'parents', description: 'exact live subagent tree roots entering teardown.' }],
@@ -6906,6 +6913,30 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Goal mutation accepted by one live agent.',
     description: 'Goal mutation accepted by one live agent. The matching `goal/change` session event has already committed. Listener failures are contained. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.',
     parameters: [{ name: 'payload', description: '.change - fresh current projection or clear tombstone.' }],
+  },
+  {
+    name: 'hire/busy',
+    mode: 'bail',
+    signature: '\'hire/busy\'(hirer: Agent[\'id\']): ReadonlyMap<Agent[\'id\'], string> | undefined',
+    summary: 'Ask the instances of this plugin which of the agents one agent hired are still at work.',
+    description: 'Ask the instances of this plugin which of the agents one agent hired are still at work. An agent is at work until its start ends: while it runs, and while it waits for agents it hired itself.',
+    parameters: [{ name: 'hirer', description: 'Session of the agent that hired them.' }],
+  },
+  {
+    name: 'hire/goal',
+    mode: 'bail',
+    signature: '\'hire/goal\'(hirer: Agent, worker: Agent[\'id\']): GoalWork | undefined',
+    summary: 'Ask the instances of this plugin which goal of a list a hired agent works on.',
+    description: 'Ask the instances of this plugin which goal of a list a hired agent works on. Every role loads an instance of its own, so the instance whose hand-in tool an agent calls is not always the one whose hiring tool started it.',
+    parameters: [{ name: 'hirer', description: 'The agent that hired with the list.' }, { name: 'worker', description: 'Session of the hired agent.' }],
+  },
+  {
+    name: 'hire/stop',
+    mode: 'parallel',
+    signature: '\'hire/stop\'(parent: Agent[\'id\'], by: Agent, keep: Agent[\'id\']): void | Promise<void>',
+    summary: 'Stop the agents that one agent hired, and every agent hired under them.',
+    description: 'Stop the agents that one agent hired, and every agent hired under them. Each instance of this plugin stops the ones it started, an agent before the agents under it. An agent whose start the instance still holds is stopped and released. One whose start ended is running only if a message started it again: its turn is cut off, and it stays able to receive messages.',
+    parameters: [{ name: 'parent', description: 'Session of the agent whose hired agents are stopped.' }, { name: 'by', description: 'A live agent above all of them, on whose authority a turn is cut off.' }, { name: 'keep', description: 'Session of the one agent that is left running. The agents it hired are stopped.' }],
   },
   {
     name: 'hmr/change',
@@ -13037,7 +13068,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentProvider',
-    declaration: 'export interface SubagentProvider {\n    readonly name: string;\n    readonly capabilities: SubagentCapabilities;\n    readonly inheritsParentContext: boolean;\n    readonly agentRouteDefaults?: Readonly<{\n        provider: string;\n        model: string;\n    }>;\n    readonly continuable?: true;\n    start?(request: ResolvedSubagentStartRequest): Promise<SubagentRun>;\n}',
+    declaration: 'export interface SubagentProvider {\n    readonly name: string;\n    readonly capabilities: SubagentCapabilities;\n    readonly inheritsParentContext: boolean;\n    readonly inheritedCut?: \'turn\' | \'step\' | undefined;\n    readonly agentRouteDefaults?: Readonly<{\n        provider: string;\n        model: string;\n    }>;\n    readonly continuable?: true;\n    start?(request: ResolvedSubagentStartRequest): Promise<SubagentRun>;\n}',
   },
   {
     name: 'SubagentResult',
@@ -13061,7 +13092,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentRuntime',
-    declaration: 'export class SubagentRuntime extends TypertRemoteService {\n    static Config;\n    static inject;\n    constructor(ctx: Context, private config: Config);\n    get maxActiveSubagents(): number;\n    resolveMaxDepth(configured?: number | \'provider-managed\'): number | undefined;\n    startActivation(spec: SubagentActivationSpec & {\n        readonly childId: SessionId;\n    }): Promise<SubagentActivation & {\n        readonly messageId: MessageId;\n    }>;\n    startActivation(spec: SubagentActivationSpec): Promise<SubagentActivation>;\n    rootOf(caller: Agent): Agent;\n    capacityOf(caller: Agent): SubagentCapacity;\n    namesOf(agent: Agent): SubagentMemberNames;\n    async resolveName(caller: Agent, name: string, signal: AbortSignal): Promise<SessionId>;\n    async waitForTreeWork(root: Agent): Promise<boolean>;\n    async sendMessage(sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions): Promise<MessageId>;\n    interrupt(targetSessionId: SessionId, authority: SubagentInterruptAuthority): void;\n    async selectModel(childId: SessionId, selection: Readonly<ModelSelection>, authority: SubagentInterruptAuthority, signal: AbortSignal): Promise<ModelSelection>;\n    async drainDescendants(parents: readonly Agent[]): Promise<void>;\n    listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<SubagentDescendantListEntry[]>;\n    @Remote({ name: \'prompt\', resources: { session: request => request.childSessionId } })\n    async prompt(request: /* …truncated — full shape in source */',
+    declaration: 'export class SubagentRuntime extends TypertRemoteService {\n    static Config;\n    static inject;\n    constructor(ctx: Context, private config: Config);\n    get maxActiveSubagents(): number;\n    resolveMaxDepth(configured?: number | \'provider-managed\'): number | undefined;\n    startActivation(spec: SubagentActivationSpec & {\n        readonly childId: SessionId;\n    }): Promise<SubagentActivation & {\n        readonly messageId: MessageId;\n    }>;\n    startActivation(spec: SubagentActivationSpec): Promise<SubagentActivation>;\n    rootOf(caller: Agent): Agent;\n    capacityOf(caller: Agent): SubagentCapacity;\n    namesOf(agent: Agent): SubagentMemberNames;\n    async resolveName(caller: Agent, name: string, signal: AbortSignal): Promise<SessionId>;\n    async waitForTreeWork(root: Agent): Promise<boolean>;\n    async sendMessage(sender: Agent, targetId: SessionId, content: ContentBlock[], options: SubagentSendMessageOptions): Promise<MessageId>;\n    interrupt(targetSessionId: SessionId, authority: SubagentInterruptAuthority): void;\n    async selectModel(childId: SessionId, selection: Readonly<ModelSelection>, authority: SubagentInterruptAuthority, signal: AbortSignal): Promise<ModelSelection>;\n    async maintain<T>(childId: SessionId, authority: SubagentInterruptAuthority, signal: AbortSignal, change: (agent: Agent) => T | Promise<T>): Promise<T>;\n    async drainDescendants(parents: readonly Agent[]): Promise<void>;\n    listDescendants(rootSessionId: SessionId, signal?: AbortSignal): /* …truncated — full shape in source */',
   },
   {
     name: 'SubagentSelectModelReceipt',

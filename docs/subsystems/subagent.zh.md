@@ -577,6 +577,25 @@ interrupt(targetSessionId: SessionId, authority: SubagentInterruptAuthority): vo
 async selectModel( childId: SessionId, selection: Readonly<ModelSelection>, authority: SubagentInterruptAuthority, signal: AbortSignal, ): Promise<ModelSelection>
 
 /**
+ * Change a child's durable state through its live Agent without running it,
+ * adding a message, or taking a capacity slot. A resident child is changed in
+ * place, after the child's earlier operations; a cold child is restored for
+ * maintenance only, under its live subagent tree root, and released before
+ * return. The restoration publishes no `subagent/start` or `subagent/end` and
+ * sends no completion notice; its `agent/created` listeners run as on any
+ * restoration and must not give the Agent input.
+ * @param childId - durable continuable child Session id.
+ * @param authority - trusted user operation or exact live creation ancestor.
+ * @param signal - cancellation before the change runs.
+ * @param change - runs once with the child's live Agent and writes through its Session.
+ * @returns the change's result after the child's Session is flushed.
+ * @throws {SubagentError} when access or child availability fails; CONTINUATION_UNAVAILABLE
+ * when the child has pending input or receives input while restored; PERSISTENCE_UNCONFIRMED
+ * when the change ran but no durability listener confirmed the flush.
+ */
+async maintain<T>( childId: SessionId, authority: SubagentInterruptAuthority, signal: AbortSignal, change: (agent: Agent) => T | Promise<T>, ): Promise<T>
+
+/**
  * Close admission and stop all instances in the selected subagent trees, then await
  * pending startup and cleanup. Ordinary members are ignored. The cutoff lasts
  * until each exact root leaves the registry; unrelated subagent trees remain live.
@@ -671,6 +690,79 @@ getProvider(name: string): SubagentProvider | undefined
 Types: [Agent](core.zh.md) · [ContentBlock](llm-streaming.zh.md) · [MessageId](llm-streaming.zh.md) · [ModelSelection](core.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/subagent/subagent/src/index.ts`](../../packages/subagent/subagent/src/index.ts)
+
+<a id="hire-events"></a>
+
+### `hire/*` events
+
+<a id="hirebusy--bail"></a>
+
+#### `hire/busy` — bail
+
+Ask the instances of this plugin which of the agents one agent hired are still at work. An agent is at work until its start ends: while it runs, and while it waits for agents it hired itself.
+
+```ts cordis-catalog
+/**
+ * Ask the instances of this plugin which of the agents one agent hired are still at work. An agent is at work
+ * until its start ends: while it runs, and while it waits for agents it hired itself.
+ * @param hirer - Session of the agent that hired them.
+ * @returns The name of each such agent by its Session, from the instance that started them; undefined from an
+ *   instance that started none for that agent.
+ * @mode bail
+ */
+'hire/busy'(hirer: Agent['id']): ReadonlyMap<Agent['id'], string> | undefined
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../../packages/experimental/tool-hire/src/index.ts)
+
+<a id="hiregoal--bail"></a>
+
+#### `hire/goal` — bail
+
+Ask the instances of this plugin which goal of a list a hired agent works on. Every role loads an instance of its own, so the instance whose hand-in tool an agent calls is not always the one whose hiring tool started it.
+
+```ts cordis-catalog
+/**
+ * Ask the instances of this plugin which goal of a list a hired agent works on. Every role loads an instance
+ * of its own, so the instance whose hand-in tool an agent calls is not always the one whose hiring tool
+ * started it.
+ * @param hirer - The agent that hired with the list.
+ * @param worker - Session of the hired agent.
+ * @returns The goal, and the ways to record it as reached and to stop its agent, from the instance that started the agent.
+ * @mode bail
+ */
+'hire/goal'(hirer: Agent, worker: Agent['id']): GoalWork | undefined
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../../packages/experimental/tool-hire/src/index.ts)
+
+<a id="hirestop--parallel"></a>
+
+#### `hire/stop` — parallel
+
+Stop the agents that one agent hired, and every agent hired under them. Each instance of this plugin stops the ones it started, an agent before the agents under it. An agent whose start the instance still holds is stopped and released. One whose start ended is running only if a message started it again: its turn is cut off, and it stays able to receive messages.
+
+```ts cordis-catalog
+/**
+ * Stop the agents that one agent hired, and every agent hired under them. Each instance of this plugin stops
+ * the ones it started, an agent before the agents under it. An agent whose start the instance still holds is
+ * stopped and released. One whose start ended is running only if a message started it again: its turn is cut
+ * off, and it stays able to receive messages.
+ * @param parent - Session of the agent whose hired agents are stopped.
+ * @param by - A live agent above all of them, on whose authority a turn is cut off.
+ * @param keep - Session of the one agent that is left running. The agents it hired are stopped.
+ * @mode parallel
+ */
+'hire/stop'(parent: Agent['id'], by: Agent, keep: Agent['id']): void | Promise<void>
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/experimental/tool-hire/src/index.ts`](../../packages/experimental/tool-hire/src/index.ts)
 
 <a id="subagent-events"></a>
 
