@@ -13,7 +13,7 @@ export interface Lanes {
    * @param task - the work to run.
    * @returns settles as `task` does.
    */
-  run(key: string, task: () => Promise<void>): Promise<void>
+  run<T>(key: string, task: () => Promise<T>): Promise<T>
   /**
    * Wait for every lane to be empty, tasks added during the wait included.
    * @returns settles once no task is left; never rejects.
@@ -26,12 +26,12 @@ export interface Lanes {
  * @returns the lanes.
  */
 export function createLanes(): Lanes {
-  /** The last task added to each lane that still has one. */
+  /** Settles with the last task added to each lane that still has one, and never rejects. */
   const last = new Map<string, Promise<void>>()
   return {
     run(key, task) {
       const before = last.get(key)
-      const ran = before === undefined ? task() : before.then(task, task)
+      const ran = before === undefined ? task() : before.then(task)
       const settled = ran.then(() => undefined, () => undefined)
       last.set(key, settled)
       void settled.then(() => {
