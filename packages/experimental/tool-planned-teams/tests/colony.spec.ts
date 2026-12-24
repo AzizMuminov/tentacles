@@ -21,7 +21,7 @@ describe('a goal of one thing', () => {
     for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your folder is `work/handbook`.']) expect(brief).toContain(text)
     expect(run.told('planner: look handbook')[0]).toContain('`handbook` handed in its result: The handbook is in book.txt.')
     expect(await run.team('handbook')).toMatchObject({ state: 'done', role: 'worker', hiredBy: 'planner', goal: 'Handbook: it can be read.', result: 'The handbook is in book.txt.' })
-    expect(await run.read('colony/TEAMS.md')).toBe('# The teams\n\n- `handbook` (done): Handbook: it can be read.\n')
+    expect(await run.read('colony/TEAMS.md')).toBe('# Teams and workers\n\n- `handbook` (one worker, done): Handbook: it can be read.\n')
   }, TIME)
 
   it('goes back to planning with what the planner misses, and its agent is told where it stands', async () => {
@@ -399,7 +399,7 @@ describe('a standstill', () => {
 
     expect(run.told('handbook').join('\n')).toContain('- `handbook/maps`: handed in, and waits for you to open and judge it\n- `handbook/chapters`: working')
     expect(run.told('planner: stopped handbook')[0]).toContain('`handbook`, which a planner hired, stopped before it handed in. The last it wrote: I wait.')
-    expect(await run.read('colony/TEAMS.md')).toContain('- `handbook` (ended)')
+    expect(await run.read('colony/TEAMS.md')).toContain('- `handbook` (team of 2, ended)')
   }, TIME)
 
   it('lets go on what an agent put on hold and forgot, but not what the user did', async () => {
@@ -487,8 +487,12 @@ describe('from outside', () => {
     expect(await run.drop({ hire: 'Poster: it can be seen.' })).toBe('')
     await over
     expect(await run.read('colony/TEAMS.md')).toBe([
-      '# The teams\n', '- `handbook` (done): Handbook: it can be read.', '  - `handbook/index` (done): Index: it lists every page.',
-      '  - `handbook/maps` (done): maps: it can be used.', '  - `handbook/text` (done): text: it can be used.', '- `poster` (done): Poster: it can be seen.\n',
+      '# Teams and workers\n',
+      '- `handbook` (team of 3, done): Handbook: it can be read.',
+      '  - `handbook/index` (one worker, done): Index: it lists every page.',
+      '  - `handbook/maps` (one worker, done): maps: it can be used.',
+      '  - `handbook/text` (one worker, done): text: it can be used.',
+      '- `poster` (one worker, done): Poster: it can be seen.\n',
     ].join('\n'))
   }, TIME)
 

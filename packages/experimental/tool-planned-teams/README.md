@@ -52,7 +52,7 @@ A fresh planner is called for a result it has to look at, a check that keeps ref
 | `JOB.md` | planners | What everybody has to know. Every agent gets it whole. |
 | `TEAM-OR-WORKER.md` | planners | Examples of what is worth a team in this job and what is worth one worker. The question goes by it; every agent gets it. |
 | `roles/manager.md`, `roles/worker.md` | planners | Words for the managers or workers of this job. |
-| `TEAMS.md` | the program | Every team with its state and the first line of its goal. |
+| `TEAMS.md` | the program | Every team with its size, and every single worker, each with its state and the first line of its goal. |
 | `teams/<name>.json` | the program | One team: goal, state, its next aim, parts, whom it waits for, checks, what is missing, result, folder. |
 | `records/<name>.md` | the program | What was handed in, found and changed, in order. |
 | `USER.md`, `checks.json` | the program | The user's words, and the checks in force. |

@@ -52,7 +52,7 @@ kind: "package-reference"
 | `JOB.md` | 规划者 | 每个 agent 都要知道的内容，会完整地交给每个 agent。 |
 | `TEAM-OR-WORKER.md` | 规划者 | 用例子说明在这项工作中什么值得一个团队，什么值得一个 worker。问题以它为准；每个 agent 都会得到它。 |
 | `roles/manager.md`、`roles/worker.md` | 规划者 | 写给这项工作的管理者或 worker 的用语。 |
-| `TEAMS.md` | 程序 | 每个团队及其状态和目标的第一行。 |
+| `TEAMS.md` | 程序 | 每个团队及其人数，以及每个单独的 worker，各附状态和目标的第一行。 |
 | `teams/<name>.json` | 程序 | 一个团队：目标、状态、下一个目的、组成部分、在等待谁、检查、缺少的内容、成果、文件夹。 |
 | `records/<name>.md` | 程序 | 按顺序记录交付、发现和修改的内容。 |
 | `USER.md`、`checks.json` | 程序 | 用户的原话，以及生效的检查。 |

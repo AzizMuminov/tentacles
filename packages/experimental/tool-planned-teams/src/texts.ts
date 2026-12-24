@@ -356,9 +356,18 @@ export const stateGoals = {
   taken: 'It was taken.',
 } as const
 
-/** The state of every team, as the file says it that everybody reads: one line each, a team's hires below it. */
-export function overviewText(teams: readonly (TeamLine & { readonly level: number })[]): string {
-  return `# The teams\n\n${teams.map(({ level, ...line }) => `${'  '.repeat(level - 1)}- ${teamLine(line)}`).join('\n')}\n`
+/**
+ * The state of every team and worker, as the file says it that everybody reads: one line each, a team's hires below it.
+ * @param teams - the teams from the top; `people`: how many a manager has hired, `worker` for one agent that makes the goal
+ * itself, undefined while it is not known which it will be.
+ * @returns the content of the file.
+ */
+export function overviewText(teams: readonly (TeamLine & { readonly level: number; readonly people: number | 'worker' | undefined })[]): string {
+  const lines = teams.map(({ level, people, team, goal, standing }) => {
+    const who = people === undefined ? [] : [people === 'worker' ? 'one worker' : people === 0 ? 'team' : `team of ${people}`]
+    return `${'  '.repeat(level - 1)}- \`${team}\` (${[...who, standing].join(', ')}): ${firstLine(goal)}`
+  })
+  return `# Teams and workers\n\n${lines.join('\n')}\n`
 }
 
 /** What the sender of a message to the first agent is told. */

@@ -284,7 +284,13 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     isOverviewDue = true
     files.replace(OVERVIEW_FILE, () => {
       isOverviewDue = false
-      return overviewText(teams.toSorted((a, b) => byBranch(a.order, b.order)).map(one => ({ ...lineOf(one), level: one.order.length })))
+      return overviewText(teams.toSorted((a, b) => byBranch(a.order, b.order)).map(one => ({
+        ...lineOf(one),
+        level: one.order.length,
+        people: one.role === 'manager'
+          ? one.hires.filter(hire => hire.ended === undefined || one.ended !== undefined).length
+          : one.id === undefined ? undefined : 'worker',
+      })))
     })
   }
 
