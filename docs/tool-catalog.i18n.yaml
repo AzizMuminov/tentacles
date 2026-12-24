@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: 251c63bb46601e10
-  zh: 2cf65caa12db6467
+  en: 4b3856443dbb3712
+  zh: 688c991242fa8abe
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -281,9 +281,18 @@
 /tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams:
   en: 46d6014e7171d212
   zh: 46d6014e7171d212
-/tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams/submit-plan:
-  en: 57c9c626e8e61395
-  zh: 04334fb23de77b55
+/tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams/change-team:
+  en: 954569fb23dac1c4
+  zh: 0a8e22bbd922a556
+/tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams/hire:
+  en: 95c5437f307a5a4c
+  zh: 9522bdc86fe87b6b
+/tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams/judge:
+  en: 65732b86c19b33ae
+  zh: ba2f9b1214471971
+/tool-schema-catalog/deepseek-ai-dsh-tool-planned-teams/set-check:
+  en: 05b4cbc5030a7295
+  zh: 2b19b8bb96f758e4
 /tool-schema-catalog/deepseek-ai-dsh-tool-skill:
   en: 927a5ac0974b7642
   zh: 927a5ac0974b7642

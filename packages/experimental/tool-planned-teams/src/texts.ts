@@ -1,631 +1,470 @@
 /**
- * The texts this plugin puts in front of a model: what a hired agent starts with, the self-check, what a judge
- * is given and what it found, and the notices between agents. Every function is pure.
+ * Every text an agent of the colony is given. None of them names a kind of work: what belongs to one job is written by
+ * its planners, into the colony's folder.
  * @module
  */
 
-import type { JudgePicture, PictureFolder } from './pictures.ts'
-import type { PlanNote } from './plan.ts'
+import { MEASURE_FILE } from './files.ts'
+import type { Rules, Said } from './files.ts'
+import type { Settings } from './settings.ts'
+import type { Part } from './state.ts'
 
-/** Marker appended where a text was cut to its bound. */
-export const CUT_NOTICE = '\n[… cut here; the rest was left out]'
+const CUT = '\n[… the rest was left out]'
 
 /**
- * Cut a text to a number of characters, marking the cut.
- * @param text - the text to bound.
- * @param maxChars - the most characters the result may have, the marker included.
- * @returns the text, or its start followed by {@link CUT_NOTICE} when it was longer.
+ * Cut a text to a number of characters.
+ * @param text - the text.
+ * @param chars - the most characters, the mark of the cut included.
+ * @returns the text, or its start with a mark that something was left out.
  */
-export function bound(text: string, maxChars: number): string {
-  if (text.length <= maxChars) return text
-  return `${text.slice(0, Math.max(0, maxChars - CUT_NOTICE.length))}${CUT_NOTICE}`
-}
-
-/** One expected result as an agent or a judge found it. */
-export interface Finding {
-  /** The expected result, word for word. */
-  readonly expected: string
-  /** What was found when checking it. */
-  readonly found: string
-  /** Whether the result shows it. */
-  readonly reached: boolean
-}
-
-/** What a judge reported about one hand-over. */
-export interface Verdict {
-  /** One finding per expected result, in the order they were given. */
-  readonly results: readonly Finding[]
-  /** What to change for each expected result that is not reached. */
-  readonly fixes: readonly string[]
-  /** What the judge opened, ran or looked at. */
-  readonly evidence: string
-  /** The pictures the judge took of the result; none when it named none or was not asked for any. */
-  readonly pictures: readonly JudgePicture[]
+export function bound(text: string, chars: number): string {
+  return text.length <= chars ? text : `${text.slice(0, Math.max(0, chars - CUT.length))}${CUT}`
 }
 
 /**
- * Whether a verdict finds every expected result reached.
- * @param verdict - the judge's report.
- * @returns true when no finding is open.
+ * The first line of a text, cut to a number of characters.
+ * @param text - the text.
+ * @param chars - the most characters.
+ * @returns the line.
  */
-export function reached(verdict: Verdict): boolean {
-  return verdict.results.every(result => result.reached)
+export function firstLine(text: string, chars = 160): string {
+  const line = text.trim().split('\n', 1)[0] ?? ''
+  return line.length <= chars ? line : `${line.slice(0, chars - 1)}…`
 }
 
-function numbered(items: readonly string[]): string {
-  return items.map((item, index) => `${index + 1}. ${item}`).join('\n')
+/** A team as others are told about it. */
+export interface TeamLine {
+  readonly team: string
+  readonly goal: string
+  /** Its state, or `paused`, `stopped` or `ended`. */
+  readonly standing: string
 }
 
-function bullets(items: readonly string[]): string {
-  return items.map(item => `- ${item}`).join('\n')
+/** A named part, and who makes it. */
+export interface PartLine extends Part {
+  /** How the teams hired for it stand; `undefined` while nobody was hired for it. */
+  readonly standing: string | undefined
 }
 
-/** One expected result that judges in a row left not reached. */
-export interface StuckResult {
-  /** Place of the expected result in the task's list, counted from 1. */
-  readonly number: number
-  /** The expected result, word for word. */
-  readonly expected: string
-  /** What each of those judges found, oldest first. */
-  readonly found: readonly string[]
+/** A goal above a team's own. */
+export interface AboveLine extends TeamLine {
+  readonly parts: readonly string[]
 }
+
+const list = (items: readonly string[]): string => items.map(item => `- ${item}`).join('\n')
+const named = (teams: readonly string[]): string => teams.map(team => `\`${team}\``).join(', ')
+const section = (title: string, body: string | undefined): string[] => body === undefined || body.length === 0 ? [] : [`# ${title}\n\n${body}`]
+
+/** What everybody in the colony knows about it. */
+export const everyoneText = ({ dir }: Settings): string => `You are one of many agents in a colony. Someone hired you for this piece. You can hire too, and so can everyone you hire. A piece that holds several separate things comes out better when each of them has someone's whole attention, so share it. A piece that hangs closely together is best made by one. Whenever you hire, go by \`${dir}/${MEASURE_FILE}\`: it says with examples what is worth a team in this job, and what is worth one worker. Something tiny is never worth a team. What every team is doing, the goals above yours and the rules of this job are in \`${dir}/\`. If you need something another team has, ask that team.`
+
+/** What a manager is there for. */
+export const MANAGER_TEXT = 'You manage this team. The goal is yours, and the parts are made by those you hire. Hire for every part, say what the finished part has to be, and open what comes back before you take it. If it falls short, say what is missing or hire again. Join the parts and mend small things yourself. When you notice that you are making a part, hire for it instead.'
+
+/** What a planner is there for. */
+export const plannerText = ({ dir, tools }: Settings): string => `You are a planner of a colony of agents. You make no part of the work yourself, and you do not plan it out: teams do the work, and each finds out what its own piece is made of when it starts.
+
+Yours is what all of them need to know. It is in \`${dir}/\`:
+
+- \`${dir}/JOB.md\`, about half a page: what is being made and for whom, what holds for everybody whatever they make, and where files go. Every agent is given it whole. How the work is divided, and where a part goes or how large it is, belongs neither in it nor in a file beside it: a team that has parts made settles that.
+- \`${dir}/${MEASURE_FILE}\`, a few lines: examples from this job of what is worth a team and what is worth one worker. Judge by the size and the detail of what the user asks for. A team is worth it for a thing of its own that is made of several pieces; each of these pieces is worth a worker, and a thing made of such things is worth a team of teams. A small piece is not worth a team, however much detail it has. The colony can hold thousands of agents, so do not save on them: many things get many teams, and a thing with many pieces gets many workers. Where the user says who makes what, go by their words. Write down only the examples. They are not a list of what to hire for: a team still finds out itself what its piece is made of.
+- \`${dir}/roles/manager.md\` and \`${dir}/roles/worker.md\`: words for the managers or the workers of this job, once you know something that makes them better at it.
+- checks, which you add with \`${tools.setCheck}\`: programs that look at every result that is handed in.
+
+The program writes everything else in there.
+
+With \`${tools.hire}\` you hire a team for what has to be made. Say what it has to be when it is finished, not how to make it, and use the user's own words where they state it. What has to work or be seen together is one goal for one team, however much it is: that team hires for the parts and joins them, and those it hires do the same with theirs. When the user asks for many teams, they come about this way, below the one you hire. If you hired for the parts one by one, nobody would join them.`
+
+/** What the agent is there for that says what a goal is made of. */
+export const ASKER_TEXT = 'You are asked what a goal is made of. Others make it. Answer the question from what you are given.'
+
+/** How the pictures of the user are named to an agent. */
+export function picturesText(pictures: readonly string[]): string | undefined {
+  return pictures.length === 0 ? undefined : `The user gave these pictures: ${pictures.map(file => `\`${file}\``).join(', ')}. Open the ones your piece appears in before you begin, and again when you compare.`
+}
+
+/** What the user said later that concerns a team, the newest words kept. */
+export function saidText(said: readonly Said[], team: string | undefined, chars: number): string | undefined {
+  const own = said.filter(({ to }) => to === undefined || team === undefined || `${team}/`.startsWith(`${to}/`) || `${to}/`.startsWith(`${team}/`))
+  const kept: string[] = []
+  let size = 0
+  for (const { at, to, text } of own.toReversed()) {
+    const line = `${at}${to === undefined ? '' : `, to \`${to}\``}: ${text}`
+    size += line.length
+    if (kept.length > 0 && size > chars) return list(['(earlier words were left out)', ...kept])
+    kept.unshift(bound(line, chars))
+  }
+  return kept.length === 0 ? undefined : list(kept)
+}
+
+const partLine = ({ name, finished, people, standing }: PartLine): string =>
+  `${name} (${people === 'one' ? 'one person' : 'several people'}${standing === undefined ? '' : `; ${standing}`}): ${finished}`
+
+const teamLine = ({ team, goal, standing }: TeamLine): string => `\`${team}\` (${standing}): ${firstLine(goal)}`
 
 /**
- * Expected results that stayed open, each with what the judges in a row found.
- * @param results - the expected results and their findings.
- * @returns one numbered entry per result, its findings marked first, then and last.
+ * A list of teams, one line each.
+ * @param teams - the teams.
+ * @param most - the most lines.
+ * @returns the lines; undefined when there is no team.
  */
-export function stuckLines(results: readonly StuckResult[]): string {
-  return results.map(result => [
-    `${result.number}. ${result.expected}`,
-    ...result.found.map((found, index) => `   ${findingPlace(index, result.found.length)}: ${found}`),
-  ].join('\n')).join('\n')
+export function teamsText(teams: readonly TeamLine[], most: number): string | undefined {
+  if (teams.length === 0) return undefined
+  const more = teams.length - most
+  return list([...teams.slice(0, most).map(teamLine), ...more > 0 ? [`and ${more} more`] : []])
 }
 
-/** The word before one of a row of findings: `Last` for the newest, `First` for the oldest, `Then` between. */
-function findingPlace(index: number, count: number): string {
-  if (index === count - 1) return 'Last'
-  return index === 0 ? 'First' : 'Then'
+const hireForParts = (settings: Settings, together: string): string => `Call \`${settings.tools.hire}\` once for each of them. Begin the goal with the name of the part, then a colon, then what it has to be when it is finished; more than is said here, where you know more.${together.length === 0 ? '' : ` When they are in: ${together}`}`
+
+/** What a manager is told about the parts of its goal. */
+export function partsText(settings: Settings, parts: readonly PartLine[], together: string): string {
+  return `If several people made this together, each would make one of these:\n\n${list(parts.map(partLine))}\n\n${hireForParts(settings, together)}`
 }
 
-function findings(results: readonly Finding[]): string {
-  return results
-    .map((result, index) => `${index + 1}. ${result.expected}\n   ${result.reached ? 'Reached' : 'NOT reached'}: ${result.found}`)
-    .join('\n')
-}
-
-function notesSection(notes: readonly PlanNote[]): string[] {
-  return notes.length === 0 ? [] : [`# Notes\n\n${notes.map(note => note.text).join('\n\n')}`]
-}
-
-/** What a hired agent's first message is built from. */
-export interface Brief {
-  /** What is being made, as the plan's `PROJECT.md` states it. */
-  readonly project: string
-  /** What the agent's team answers for, when the agent is the manager a plan goal was given to. */
-  readonly team: string | undefined
-  /** The plan notes meant for this agent. */
-  readonly notes: readonly PlanNote[]
-  /** What the agent's team has written down about the material its goals came with; undefined while it wrote nothing. */
-  readonly material: string | undefined
-  /**
-   * Path of the file `material` is read from and the most characters of it that are passed on, when the agent is
-   * the manager a plan goal was given to: it is the one asked to write the file.
-   */
-  readonly materialFile: { readonly path: string; readonly maxChars: number } | undefined
-  /**
-   * The agents this work was given to before this agent: the managers of the same plan goal (`goal`), or the hired
-   * agent whose task this one takes over (`task`). `findings` holds what judges found on the expected results that
-   * stayed open, and `resultsDir` is the folder their records are in. Undefined when nobody had the work before.
-   */
-  readonly earlier: {
-    readonly kind: 'goal' | 'task'
-    readonly names: readonly string[]
-    readonly findings: readonly StuckResult[]
-    readonly resultsDir: string
-  } | undefined
-  /** What the user said after seeing the result, about this team's part or the whole; undefined when nothing. */
-  readonly user: string | undefined
-  /** The whole and the parts the agent's team uses; undefined for a plan that declares no whole. */
-  readonly whole: WholeForBrief | undefined
-  /** What the agent is to do, word for word as its hirer or the plan wrote it. */
+/** The first message of an agent that works on a team's goal. */
+export function briefText(settings: Settings, brief: {
   readonly task: string
-  /** What its result must show. */
-  readonly expected: readonly string[]
-}
-
-/** One part an agent's team uses, as the brief lists it. */
-export interface UsedPart {
-  /** Id of the team whose part it is. */
+  readonly pictures: readonly string[]
+  readonly said: string | undefined
+  readonly rules: Rules
+  readonly above: readonly AboveLine[]
+  readonly others: string | undefined
   readonly team: string
-  /** Path of the part's newest accepted version. */
-  readonly dir: string
-  /** The newest accepted version; undefined while the part has none. */
-  readonly accepted: { readonly version: number; readonly at: string; readonly account: string } | undefined
-  /** First line of the goal the part's team works on; undefined when its list has ended. */
-  readonly worksOn: string | undefined
-}
-
-/** What a brief says about the whole and the parts. */
-export interface WholeForBrief {
-  /** Path of the folder the whole is opened from. */
-  readonly dir: string
-  /** How a person opens the whole; undefined when the plan does not say. */
-  readonly open: string | undefined
-  /** The folder the agent's team works in. */
-  readonly part: string
-  /** The parts the agent's team uses. */
-  readonly uses: readonly UsedPart[]
-}
-
-function wholeSection(whole: WholeForBrief): string {
-  const lines = whole.uses.map((part) => {
-    const name = JSON.stringify(part.team)
-    if (part.accepted !== undefined) {
-      return `- ${name}: version ${part.accepted.version} at \`${part.dir}/\`, accepted ${part.accepted.at}. ${part.accepted.account}`
-    }
-    return `- ${name}: no accepted version yet.${part.worksOn === undefined ? '' : ` Its team works on: ${part.worksOn}`}`
-  })
-  const where = whole.open === undefined ? `The whole is in \`${whole.dir}/\`.` : `The whole is opened from \`${whole.dir}/\`: ${sentence(whole.open)}`
-  const said = `${where} Your team works in \`${whole.part}/\`; nobody else takes anything from there.`
-  return `# The whole and the parts\n\n${lines.length === 0 ? said : `${said} Parts your team uses:\n${lines.join('\n')}`}`
-}
-
-/** Heading over the user's words in a brief and in a judge's message. */
-const USER_SAID = '# What the user said after seeing the result'
-
-function earlierSection(earlier: NonNullable<Brief['earlier']>): string {
-  const records = earlier.names.map(name => `\`${earlier.resultsDir}/${name}.md\`, and \`${earlier.resultsDir}/${name}/\` for the agents it hired`)
-  const before = earlier.kind === 'goal'
-    ? 'This goal has been worked on before you, and that work ended before a judge found the goal reached. What was made then is in the project\'s files as it was left, and some of it may be unfinished.'
-    : `Your task, or the task it is a part of, was given to ${earlier.names.map(name => JSON.stringify(name)).join(', ')} before you, and that work ended before a judge found it reached. What was made then is in the project's files as it was left, and some of it may be unfinished.`
-  const recorded = 'The tasks given out, what was handed over and what the judges found are recorded in:'
+  readonly hiredBy: string
+  readonly goal: string
+  readonly role: 'manager' | 'worker'
+  readonly parts: readonly PartLine[]
+  readonly together: string
+  /** Whether it can hire: false on the deepest level of teams. */
+  readonly hires: boolean
+  readonly folder: string
+  /** What an agent that had this goal before it left behind; undefined for the first. */
+  readonly before: string | undefined
+}): string {
+  const { tools, limits, dir } = settings
+  const above = brief.above.map(({ parts, ...line }) => `${teamLine(line)}${parts.length === 0 ? '' : `\n  Its parts: ${parts.join('; ')}`}`)
+  const working = [
+    `Your folder is \`${brief.folder}\`. Those you hire each get a folder of their own inside it.`,
+    `When your goal is reached, look at the result itself: run it, open it, hold it beside what the user gave. Then call \`${tools.handIn}\`. Whoever hired you opens it as well and takes it, or says what is missing.`,
+    ...brief.hires ? [] : ['You are at the deepest level of teams, so you make it yourself.'],
+    ...brief.hires && brief.role === 'worker' ? [`If your piece turns out to hold several separate things, call \`${tools.split}\`: you are told what they are, and you manage them from then on.`] : [],
+  ]
   return [
-    `# Work on this ${earlier.kind} before you`,
-    ...earlier.findings.length === 0
-      ? [`${before} ${recorded}`]
-      : [before, `What judges found, for each expected result that stayed open:\n${stuckLines(earlier.findings)}`, recorded],
-    bullets(records),
+    ...section('What the user asked for', brief.task),
+    ...section('Their pictures', picturesText(brief.pictures)),
+    ...section('What the user said since', brief.said),
+    ...section('This job', bound(brief.rules.job, limits.jobChars)),
+    ...section('What is worth a team in this job, and what is worth one worker', bound(brief.rules.measure, limits.jobChars)),
+    ...section(`For the ${brief.role}s of this job`, bound(brief.rules[brief.role], limits.jobChars)),
+    ...section('The goals above yours, from the top', list(above)),
+    ...section('Teams beside yours', brief.others),
+    ...section('Your goal', `You are \`${brief.team}\`, hired by ${brief.hiredBy === 'planner' ? 'the planner' : `\`${brief.hiredBy}\``}.\n\n${brief.goal}`),
+    ...section('What it is made of', brief.parts.length === 0 ? undefined : partsText(settings, brief.parts, brief.together)),
+    ...section('What was done before you', brief.before),
+    ...section('Working here', `${list(working)}\n- The state of every team is in \`${dir}/TEAMS.md\`, and in full in \`${dir}/teams/\`.`),
   ].join('\n\n')
 }
 
-/**
- * The first message of a hired agent: the project, the notes meant for it, what its team wrote down about the
- * material, its task, its expected results and, for a goal that had a manager before, where that work is recorded.
- * @param brief - what the message is built from.
- * @returns the message text.
- */
-export function briefText(brief: Brief): string {
-  const file = brief.materialFile
-  return [
-    `# Project\n\n${brief.project}`,
-    ...brief.team === undefined ? [] : [`# Your team\n\n${brief.team}`],
-    ...notesSection(brief.notes),
-    ...brief.material === undefined ? [] : [`# The material, as your team has read it\n\n${brief.material}`],
-    ...brief.user === undefined ? [] : [`${USER_SAID}\n\n${brief.user}`],
-    ...brief.whole === undefined ? [] : [wholeSection(brief.whole)],
-    `# Your task\n\n${brief.task}`,
-    `# Expected results\n\n${numbered(brief.expected)}`,
-    ...brief.earlier === undefined ? [] : [earlierSection(brief.earlier)],
-    ...file === undefined
-      ? []
-      : [`# What your team is told about the material\n\nIf the goal came with pictures, files or data, look at them yourself before you hire. Write into \`${file.path}\` what they show for your team's work: what is really there, in the detail someone needs who works from your words. Everyone hired in your team from then on is given that file, up to ${file.maxChars} characters of it. Correct it when you learn more.`],
-  ].join('\n\n')
-}
-
-/**
- * What the hand-over tool answers before the caller has checked its own work.
- * @param tool - name of the hand-over tool.
- * @param expected - the caller's expected results.
- * @param last - the judge's report on the caller's previous hand-over, when there was one.
- * @returns the text asking for the caller's own check.
- */
-export function selfCheckText(tool: string, expected: readonly string[], last: Verdict | undefined): string {
-  return [
-    'Not handed over yet. First check your result against each expected result the way someone who did not make it would: open it, run it, look at it, and note what you actually find. What you remember having done does not count.',
-    `Expected results:\n${numbered(expected)}`,
-    ...last === undefined ? [] : [`The last review found:\n${findings(last.results)}`],
-    `Then call ${tool} again with \`check\`: one entry for each expected result, in this order, with what you found and whether it is met.`,
-  ].join('\n\n')
-}
-
-/**
- * The advice added once a task has missed its expected results several times.
- * @param misses - how often the task has missed so far.
- * @param hireTool - name of the hire tool.
- * @returns the advice text.
- */
-export function hintText(misses: number, hireTool: string): string {
-  return `This task has now missed its expected results ${misses} times. Consider whether it is more than one agent can carry: you can take it as a manager instead, split what is still open into parts, hire a team for them with ${hireTool}, and put their results together.`
-}
-
-/** What {@link stuckText} is built from. */
-export interface Stuck {
-  /** Name of the hired agent. */
-  readonly name: string
-  /** Judge verdicts in a row that left each of `results` not reached. */
-  readonly times: number
-  /** The expected results that stayed open, with what those judges found. */
-  readonly results: readonly StuckResult[]
-  /** Name of the hire tool. */
-  readonly hireTool: string
-  /** Path of the hired agent's record. */
-  readonly record: string
-}
-
-/**
- * The message a hirer gets when judges in a row left the same expected result of a hired agent's task not reached.
- * @param stuck - the agent, the expected results and what the judges found.
- * @returns the message text.
- */
-export function stuckText(stuck: Stuck): string {
-  const name = JSON.stringify(stuck.name)
-  return [
-    `${name} has handed over ${stuck.times} times, and each time a judge found the same expected result${stuck.results.length === 1 ? '' : 's'} not reached:`,
-    stuckLines(stuck.results),
-    `It is still at work on it. You can leave it to go on. You can also give the task out again in other words, or as several smaller tasks: call ${stuck.hireTool} with \`replaces: ${name}\`. That ends its work; whoever you hire starts fresh and is given what the judges found. The record is \`${stuck.record}\`.`,
-  ].join('\n')
-}
-
-/** What the hire and hand-over tools answer an agent whose task was given to someone else. */
-export const GIVEN_ON_TEXT = 'Your task has been given to someone else, and your work on it has ended. There is nothing more to hand over or to hire for.'
-
-/**
- * What the hand-over tool answers when the caller's own check leaves expected results open.
- * @param open - the findings the caller marked as not met.
- * @param total - how many expected results the task has.
- * @param hint - advice to add, when the task has missed often enough.
- * @returns the text sending the caller back to work.
- */
-export function selfCheckOpenText(open: readonly Finding[], total: number, hint: string | undefined): string {
-  return [
-    `Not handed over: by your own check ${open.length} of ${total} expected results ${open.length === 1 ? 'is' : 'are'} not met.`,
-    bullets(open.map(finding => `${finding.expected} — ${finding.found}`)),
-    'Work on them, then hand over again.',
-    ...hint === undefined ? [] : [hint],
-  ].join('\n\n')
-}
-
-/** What a hand-over returns once a judge has found every expected result reached. */
-export const ACCEPTED_ALREADY_TEXT = 'A judge found every expected result of your task reached, and your result is with whoever gave you the task. There is nothing more to hand over.'
-
-/** What the hand-over tool answers once a hand-over waits for a judge. */
-export const HANDED_OVER_TEXT = 'Handed over. A judge will check it against the expected results, and you will get a message with what it found. Nothing more is needed from you until then: end your turn.'
-
-/** What the hand-over tool answers to a hand-over that waits for the whole's first accepted version. */
-export const HANDED_OVER_NO_WHOLE_TEXT = 'Handed over. A judge looks at your result inside the whole, and the whole has no accepted version yet: your hand-over is kept in line until it has. Your turn ends here.'
-
-/**
- * The paragraph of the plan tool's description on the whole and the parts.
- * @param partsDir - the folder the versions of the parts are kept in.
- * @returns the paragraph.
- */
-export function wholePlanText(partsDir: string): string {
-  return 'A plan whose parts are put together into one whole has `WHOLE.md`: front matter `owner:` (the team that makes the whole) and, where the whole has them, '
-    + '`start:` (one command, run in the whole\'s folder, that ends by itself and fails when the whole does not start) and `open:` (how a person opens it), then what the whole is. '
-    + 'Each `TEAM.md` names in front matter `part:` the one folder its team works in. '
-    + `When a judge accepts a goal, that folder is kept as a numbered version under \`${partsDir}/<team>/\`, and \`${partsDir}/<team>/current\` is the newest accepted one. `
-    + 'The whole and every team take a part from there, never from the folder its team works in.'
-}
-
-/**
- * The message to a maker whose hand-over failed the whole's start check.
- * @param check - `command`: the start command; `ended`: how it ended, as it reads after the command; `output`: the
- * end of what it printed.
- * @param back - the version of the maker's part that is in the whole again; undefined when none is.
- * @returns the message.
- */
-export function startFailedText(
-  check: { readonly command: string; readonly ended: string; readonly output: string }, back: number | undefined,
-): string {
-  return [
-    'Your hand-over was not given to a judge: with your part in it, the whole did not pass its start check.',
-    check.output.length === 0
-      ? ` The start check \`${check.command}\` ${check.ended}; it printed nothing. `
-      : ` The start check \`${check.command}\` ${check.ended}:\n${check.output}\n`,
-    back === undefined ? 'No version of your part is in the whole.' : `The whole is back on version ${back} of your part.`,
-    ' Mend this, then hand over again.',
-  ].join('')
-}
-
-/**
- * The message to a maker whose part could not be copied for the whole.
- * @param part - the folder the maker's team works in.
- * @param reason - why the copy failed.
- * @returns the message.
- */
-export function partNotKeptText(part: string, reason: string): string {
-  return `Your hand-over was not given to a judge: your team's folder \`${part}/\` could not be copied as a version of its part (${reason}). Put your result there, then hand over again.`
-}
-
-/**
- * The message to a manager whose team uses a part that has a new accepted version.
- * @param part - `team`: id of the part's team; `version`: the new version; `dir`: path of the link to it;
- * `account`: what its maker handed over; `before`: the version before and its path, when it is still kept.
- * @returns the message.
- */
-export function newVersionText(part: {
+/** What an agent that takes over from one that is gone is told. */
+export function beforeText(settings: Settings, before: {
   readonly team: string
-  readonly version: number
-  readonly dir: string
-  readonly account: string
-  readonly before: { readonly version: number; readonly dir: string } | undefined
+  readonly standing: string
+  readonly missing: string | undefined
+  readonly result: string | undefined
 }): string {
   return [
-    `${JSON.stringify(part.team)} has a new accepted version, ${part.version}, at \`${part.dir}/\`. What changed, in its maker's words:`,
-    part.account,
-    `\nIt is in the whole from now on${part.before === undefined ? '.' : `; version ${part.before.version} stays at \`${part.before.dir}/\`.`}`,
-  ].join('\n')
-}
-
-/** What the hand-over tool answers to a second hand-over while a judge has the first. */
-export const WITH_JUDGE_TEXT = 'A judge has your hand-over already. You get a message with what it found. Nothing more is needed from you until then: your turn ends here.'
-
-/**
- * What the hand-over tool answers while agents the caller hired are at work.
- * @param names - names of those agents; at least one.
- * @returns the answer text.
- */
-export function hiresAtWorkText(names: readonly string[]): string {
-  return `Not handed over: ${names.map(name => JSON.stringify(name)).join(', ')} ${names.length === 1 ? 'is' : 'are'} still at work for you. You get a message as each one is done, and your turn ends here until the next one comes; hand over after the last.`
-}
-
-/** What a judge is given about one hand-over. */
-export interface Review {
-  /** What the user asked for, word for word. */
-  readonly asked: string
-  /** What the user said after seeing the result, about the maker's team's part or the whole; undefined when nothing. */
-  readonly user: string | undefined
-  readonly project: string
-  /** The plan notes meant for judges of this team. */
-  readonly notes: readonly PlanNote[]
-  /** What the maker was asked to do, word for word. */
-  readonly task: string
-  readonly expected: readonly string[]
-  /** What the maker's team has written down about its material; undefined while it wrote nothing. */
-  readonly material: string | undefined
-  /** The folder of pictures the run was given, with the picture files in it; undefined when the run names none. */
-  readonly pictures: { readonly dir: string; readonly files: readonly string[] } | undefined
-  /** What the maker says it made and where it is. */
-  readonly account: string
-  /** The maker's own findings, one per expected result. */
-  readonly check: readonly Finding[]
-  /** The report on the maker's previous hand-over, when there was one. */
-  readonly last: Verdict | undefined
-  /**
-   * Pictures earlier judges kept of this part: `accepted` from the newest accepted result of the maker's team,
-   * `last` from the review before this one when it left the task open. Undefined when neither kept any.
-   */
-  readonly before: { readonly accepted: PictureFolder | undefined; readonly last: PictureFolder | undefined } | undefined
-  /** The whole the handed-over version is in while the judge looks; undefined for a hand-over that is not put in a whole. */
-  readonly whole: WholeForJudge | undefined
-}
-
-/** What a judge is told about the whole a handed-over version is in. */
-export interface WholeForJudge {
-  /** Path of the link to the version handed over. */
-  readonly part: string
-  /** Path of the folder the whole is opened from. */
-  readonly dir: string
-  /** How a person opens the whole; undefined when the plan does not say. */
-  readonly open: string | undefined
-  /** What the start check printed when it passed; undefined for a whole without a start command. */
-  readonly check: { readonly output: string } | undefined
-  /** Path of the version of the part that was in the whole before; undefined when none was. */
-  readonly before: string | undefined
-}
-
-function wholeForJudge(whole: WholeForJudge): string {
-  const where = whole.open === undefined ? `The whole is in \`${whole.dir}/\`.` : `Open the whole from \`${whole.dir}/\`: ${sentence(whole.open)}`
-  let check = ' '
-  if (whole.check !== undefined) {
-    check = whole.check.output.length === 0 ? ' The start check passed and printed nothing. ' : ` The start check passed; its output:\n${whole.check.output}\n`
-  }
-  const before = whole.before === undefined ? '' : ` The version before is \`${whole.before}/\`.`
-  return `# The whole\n\nThe result is in the whole as you judge: \`${whole.part}\` is the version handed over. ${where}${check}`
-    + `Judge each expected result in the whole, as a person meets it there, not in the part alone.${before}`
-}
-
-function shown(folder: PictureFolder): string {
-  return folder.pictures.map(picture => `- ${picture.file}: ${picture.shows}`).join('\n')
-}
-
-function beforeSection(before: NonNullable<Review['before']>): string {
-  return [
-    '# Pictures and files of this part from before\n',
-    ...before.accepted === undefined
-      ? []
-      : [`The last state of this part a judge accepted, as that judge saw it, in \`${before.accepted.dir}/\`:`, shown(before.accepted)],
-    ...before.last === undefined ? [] : [`The review before this one, not reached, in \`${before.last.dir}/\`:`, shown(before.last)],
-    'Take the same pictures, or make the same files, of the result as it is now and open old and new together, pair by pair. For each expected result they show something of, say in what you found what differs from before, and whether it is better, the same or worse.',
-  ].join('\n')
-}
-
-/**
- * The message a judge starts with.
- * @param review - the hand-over to check.
- * @returns the message text.
- */
-export function reviewText(review: Review): string {
-  return [
-    `# What the user asked for, word for word\n\n${review.asked}`,
-    ...review.user === undefined ? [] : [`${USER_SAID}\n\n${review.user}`],
-    `# Project\n\n${review.project}`,
-    ...notesSection(review.notes),
-    `# What was asked\n\n${review.task}`,
-    `# Expected results\n\n${numbered(review.expected)}`,
-    ...review.material === undefined ? [] : [`# The material, as the maker's team has read it\n\n${review.material}`],
-    ...review.pictures === undefined || review.pictures.files.length === 0
-      ? []
-      : [`# The pictures\n\nThe pictures this work was given are in \`${review.pictures.dir}\`:\n${bullets(review.pictures.files)}\n\nJudge each expected result also by how the result looks beside these pictures: before you report, open those that show what the task makes and look at the result next to them.`],
-    ...review.before === undefined || (review.before.accepted === undefined && review.before.last === undefined)
-      ? []
-      : [beforeSection(review.before)],
-    ...review.whole === undefined ? [] : [wholeForJudge(review.whole)],
-    `# What the maker handed over\n\n${review.account}`,
-    `# The maker's own check\n\n${findings(review.check)}`,
-    ...review.last === undefined ? [] : [`# The review before this one\n\n${findings(review.last.results)}`],
-    'Check each expected result yourself, in the files and in the running result, not in the maker\'s words. Report for each one what you found and whether it is reached, what to change for each that is not, and what you opened, ran or looked at.',
+    `Another agent worked on this goal and is gone; the state was \`${before.standing}\`. Go on from what is in the folder. What was handed in and found is in \`${settings.dir}/records/${before.team}.md\`.`,
+    ...before.missing === undefined ? [] : [`Still missing: ${before.missing}`],
+    ...before.result === undefined ? [] : [`It had said about its result: ${before.result}`],
   ].join('\n\n')
 }
 
-/**
- * The message a maker gets when a judge found expected results open.
- * @param verdict - the judge's report.
- * @param hint - advice to add, when the task has missed often enough.
- * @returns the message text.
- */
-export function openVerdictText(verdict: Verdict, hint: string | undefined): string {
+/** What an agent is told each time it wakes: its goal and how its team stands. */
+export function reminderText(settings: Settings, view: {
+  readonly team: string
+  readonly goal: string
+  readonly state: string
+  readonly stateGoal: string
+  readonly role: 'manager' | 'worker'
+  readonly missing: string | undefined
+  readonly parts: readonly PartLine[]
+  readonly hires: readonly TeamLine[]
+  readonly waitsFor: readonly string[]
+}): string {
+  const open = view.parts.filter(part => part.standing === undefined).map(part => part.name)
   return [
-    'A judge checked your hand-over: not reached yet.',
-    findings(verdict.results),
-    ...verdict.fixes.length === 0 ? [] : [`What to change:\n${bullets(verdict.fixes)}`],
-    'Work on what is not reached, then hand over again.',
-    ...hint === undefined ? [] : [hint],
+    `Where \`${view.team}\` stands. The goal: ${view.goal}`,
+    `State: ${view.state}. ${view.stateGoal}`,
+    ...view.missing === undefined || view.stateGoal.includes(view.missing) ? [] : [`Missing: ${view.missing}`],
+    ...view.role === 'manager' ? ['You manage this team: the parts are made by those you hire.'] : [],
+    ...view.hires.length === 0 ? [] : [`Those you hired:\n${list(view.hires.map(({ team, standing }) => `\`${team}\`: ${standing}`))}`],
+    ...open.length === 0 ? [] : [`Nobody was hired yet for: ${open.join('; ')}. Call \`${settings.tools.hire}\` for each.`],
+    ...view.waitsFor.length === 0 ? [] : [`You wait for ${named(view.waitsFor)}.`],
   ].join('\n\n')
 }
 
-/** The message a maker gets when a judge found every expected result reached. */
-export const REACHED_TEXT = 'A judge checked your hand-over: every expected result is reached. Your task is done.'
-
-/**
- * The message a hirer gets when a judge accepted the work of an agent it hired.
- * @param name - name of the hired agent.
- * @param task - what the agent was asked to do.
- * @param account - what the agent says it made and where it is.
- * @param verdict - the judge's report.
- * @param pictures - the folder the judge's pictures were kept in; undefined when none were kept.
- * @returns the message text.
- */
-export function acceptedText(name: string, task: string, account: string, verdict: Verdict, pictures: string | undefined): string {
+/** What an agent at work is told when a planner changed what everybody has to know. */
+export function changedRulesText(settings: Settings, role: 'manager' | 'worker', old: Rules, rules: Rules): string {
+  const { dir, limits } = settings
   return [
-    `${JSON.stringify(name)} handed over, and a judge found every expected result reached.`,
-    `Its task:\n${task}`,
-    `What it handed over:\n${account}`,
-    `What the judge found:\n${findings(verdict.results)}`,
-    `What the judge looked at:\n${verdict.evidence}`,
-    ...pictures === undefined ? [] : [`What the judge kept of it, pictures or other files, is in \`${pictures}/\`.`],
+    'A planner changed what this job\'s agents have to know. It holds from now on:',
+    ...old.job === rules.job ? [] : [`# \`${dir}/JOB.md\`\n\n${bound(rules.job, limits.jobChars)}`],
+    ...old.measure === rules.measure ? [] : [`# \`${dir}/${MEASURE_FILE}\`\n\n${bound(rules.measure, limits.jobChars)}`],
+    ...old[role] === rules[role] ? [] : [`# \`${dir}/roles/${role}.md\`\n\n${bound(rules[role], limits.jobChars)}`],
   ].join('\n\n')
 }
 
-/**
- * The message a maker gets when no judge could report on its hand-over.
- * @param reason - why the review gave no report.
- * @returns the message text.
- */
-export function noReviewText(reason: string): string {
-  return `Your hand-over could not be reviewed: ${reason} Nothing was decided about your work. Hand over again.`
-}
-
-/**
- * The message that keeps an agent at work when it ends a turn with its task open.
- * @param tool - name of the hand-over tool.
- * @param hirer - name of the agent that hired it, when an agent did.
- * @returns the message text.
- */
-export function nudgeText(tool: string, hirer: string | undefined): string {
+/** The answer to a hire. */
+export function hiredText(hired: {
+  readonly team: string
+  readonly parts: readonly string[]
+  readonly asked: boolean
+  /** Parts that still need somebody, when the goal begins with none of them. */
+  readonly unknown: readonly string[]
+}): string {
+  const { team, parts, asked, unknown } = hired
   return [
-    `Your task is still open: nothing counts as done until ${tool} has accepted it.`,
-    'Go on with it and hand over when your result meets the expected results.',
-    hirer === undefined
-      ? 'If something stops you that you cannot get past, say plainly what it is and end your turn.'
-      : `If something stops you that you cannot get past, tell ${JSON.stringify(hirer)} what it is in one message and end your turn.`,
+    `Hired \`${team}\`${parts.length === 0 ? '' : ` for: ${parts.join('; ')}`}.`,
+    asked ? 'It is asked first what it is made of; then one agent makes it, or a manager hires for its parts.' : 'One agent makes it.',
+    'You get a message when it hands in, or if it stops.',
+    ...unknown.length === 0 ? [] : [`This goal does not begin with one of the parts named to you that still need somebody: ${unknown.join('; ')}.`],
   ].join(' ')
 }
 
-/**
- * The message a hirer gets when an agent it hired stopped with its task open.
- * @param name - name of the hired agent.
- * @param lastWords - the last thing the agent wrote.
- * @returns the message text.
- */
-export function stoppedText(name: string, lastWords: string): string {
-  return [
-    `${JSON.stringify(name)} stopped without handing over; its task is open.`,
-    ...lastWords.length === 0 ? [] : [`The last thing it wrote:\n${lastWords}`],
-    'Send it a message to go on, or give the task to someone else.',
-  ].join('\n\n')
+/** What an agent is told that asked again what its goal is made of. */
+export function splitText(settings: Settings, parts: readonly PartLine[], together: string): string {
+  if (parts.length === 0) return 'It is one thing: make it yourself.'
+  return `${MANAGER_TEXT}\n\n${partsText(settings, parts, together)}`
 }
 
-/** How the goal list of one plan team ended. */
-export interface ListEnd {
+/** What a hirer is told when a team it hired hands in. */
+export function handedInText(settings: Settings, given: {
   readonly team: string
-  /** How many goals of the list were reached. */
-  readonly reached: number
-  /** How many goals the list has. */
-  readonly goals: number
-  /** Why the list ended before its last goal, when it did. */
-  readonly stopped: string | undefined
-}
-
-/** An expected result of a plan goal that judges in a row left not reached while its manager went on working. */
-export interface GoalStuck {
-  readonly team: string
-  /** The goal's number in its team's list. */
-  readonly goal: number
-  /** Judge verdicts in a row that left the expected result not reached. */
+  readonly goal: string
+  readonly account: string
+  readonly folder: string
+  readonly checks: readonly string[]
   readonly times: number
-  /** The expected result, word for word. */
-  readonly expected: string
-  /** What the last of those judges found. */
-  readonly found: string
-}
-
-/** A text that ends as a sentence. */
-function sentence(text: string): string {
-  return /[.!?]$/.test(text) ? text : `${text}.`
-}
-
-/**
- * The message a planner starts with when it is called back to a plan.
- * @param task - what the user asked for, word for word.
- * @param planDir - path of the plan folder.
- * @param ends - the goal lists that ended since the plan was last looked at.
- * @param tool - name of the plan tool.
- * @param stuck - expected results of goals at work that judges in a row left not reached.
- * @returns the message text.
- */
-export function replanText(task: string, planDir: string, ends: readonly ListEnd[], tool: string, stuck: readonly GoalStuck[]): string {
-  const lines = [
-    ...ends.map(end => end.stopped === undefined
-      ? `Team ${JSON.stringify(end.team)} reached all ${end.goals} of its goals.`
-      : `Team ${JSON.stringify(end.team)} reached ${end.reached} of its ${end.goals} goals and then stopped: ${end.stopped}`),
-    ...stuck.map(one => `Team ${JSON.stringify(one.team)}'s goal ${String(one.goal).padStart(2, '0')} was handed over ${one.times} times and a judge found the same expected result not reached each time: ${sentence(one.expected)} Last finding: ${sentence(one.found)} Its manager is still at work.`),
-  ]
+}): string {
   return [
-    `# What was asked for, word for word\n\n${task}`,
-    `# Where the plan stands\n\n${bullets(lines)}`,
-    `The plan is in \`${planDir}/\`. What every agent handed over and what the judges found is in \`${planDir}/results/\`. Look at what was made, as the one who asked for it would.`,
-    `If it is what was asked for, change nothing. If something is missing or not good enough, add goals to a team's list or add a team; a goal that was reached stays as it is. A goal that was not reached is given to a new manager once more when you submit: rewrite it or divide it into smaller goals if it asked for too much, or delete its file to give it up. Then call ${tool}.`,
+    `\`${given.team}\` has handed in${given.times > 1 ? `, for the ${given.times}. time` : ''}: ${given.account}`,
+    `It is in \`${given.folder}\`.${given.checks.length === 0 ? '' : ` These checks let it through: ${given.checks.join(', ')}.`}`,
+    `Its goal: ${given.goal}`,
+    `Open it and hold it against its goal and against what the user wants. Then call \`${settings.tools.judge}\`: take it, or say what is missing. What you see wrong outside this piece, tell the team that makes it, or whoever hired you.`,
   ].join('\n\n')
 }
 
-/**
- * What the plan tool answers when the plan folder failed its check.
- * @param planDir - path of the plan folder.
- * @param problems - every problem found.
- * @returns the text listing what to mend.
- */
-export function planProblemsText(planDir: string, problems: readonly string[]): string {
-  return `The plan in \`${planDir}/\` cannot be used yet:\n${bullets(problems)}\nMend these files and submit again.`
+/** What a team is told when its result was not taken. */
+export function refusedText(settings: Settings, refused: {
+  readonly by: string
+  readonly found: string
+  readonly missing: string
+  readonly role: 'manager' | 'worker'
+}): string {
+  const { tools } = settings
+  return [
+    `Your result was not taken yet. ${refused.by} found: ${refused.found}`,
+    ...refused.missing === refused.found ? [] : [`Missing: ${refused.missing}`],
+    `${refused.role === 'manager' ? `Hire for what is missing, send the part back with \`${tools.changeTeam}\`, or mend it yourself where it is small.` : 'Get in what is missing.'} Then call \`${tools.handIn}\` again.`,
+  ].join('\n\n')
 }
 
-/**
- * Why a plan folder cannot be continued from.
- * @param planDir - path of the plan folder.
- * @param problems - every problem found.
- * @returns the text listing them.
- */
-export function notContinuableText(planDir: string, problems: readonly string[]): string {
-  return `The plan in \`${planDir}/\` cannot be continued:\n${bullets(problems.map(problem => `${planDir}/${problem}`))}`
+/** What a hirer is told when a planner looked at a result it had taken. */
+export function lookedText(team: string, found: string, missing: string | undefined, allDone: boolean): string {
+  if (missing !== undefined) return `A planner looked at \`${team}\` as well and sent it back. It found: ${found}\n\nMissing: ${missing}\n\nYou get a message when it hands in again.`
+  return `A planner looked at \`${team}\` as well and took it. It found: ${found}${allDone ? '\n\nEverything you hired for is done.' : ''}`
 }
 
-/**
- * What an agent is answered when it writes to the agent that made the plan.
- * @param root - name of that agent.
- * @param tool - name of the hand-over tool.
- * @returns the text.
- */
-export function rootUnreadText(root: string, tool: string): string {
-  return `Not delivered: ${JSON.stringify(root)} wrote the plan and reads no messages. Your result counts once ${tool} has accepted it; write to the agent that hired you or to the agents you hired about anything else.`
+/** What a hirer is told when a team stopped before handing in. */
+export function stoppedText(settings: Settings, team: string, words: string): string {
+  return `\`${team}\` stopped before it handed in. ${words.length === 0 ? 'It wrote nothing.' : `The last it wrote: ${words}`}\n\nWrite to it with \`${settings.messageTool}\` if it is to go on. Or end it with \`${settings.tools.changeTeam}\` and hire again.`
 }
+
+/** Names of what a team has left to do before it can hand in. */
+export interface LeftNames {
+  /** Hires whose result waits to be judged. */
+  readonly toJudge: readonly string[]
+  /** Hires at work, or judged by somebody else. */
+  readonly atWork: readonly string[]
+  /** Hires that stopped before handing in. */
+  readonly stopped: readonly string[]
+  /** Parts nobody was hired for. */
+  readonly toHire: readonly string[]
+}
+
+/** What an agent is told that would end its turn with something left to do. */
+export function nudgeText(settings: Settings, left: Omit<LeftNames, 'atWork'>): string {
+  const { tools } = settings
+  if (left.toJudge.length > 0) return `${named(left.toJudge)} handed in and ${left.toJudge.length === 1 ? 'waits' : 'wait'} for you. Open the result, then call \`${tools.judge}\`.`
+  if (left.stopped.length > 0) return `${named(left.stopped)} stopped before handing in, and nobody works on that now. Write to it, or end it with \`${tools.changeTeam}\` and hire again.`
+  if (left.toHire.length > 0) return `Nobody was hired yet for: ${left.toHire.join('; ')}. Call \`${tools.hire}\` for each.`
+  return `Your goal is still open and nobody works for you. Go on, or call \`${tools.handIn}\` when it is reached.`
+}
+
+/** Why a result cannot be handed in yet. */
+export function notYetText(settings: Settings, left: LeftNames): string {
+  const { tools } = settings
+  if (left.toJudge.length + left.stopped.length > 0) return `Not handed in: ${nudgeText(settings, left)}`
+  if (left.toHire.length > 0) return `Not handed in: nobody was hired for ${left.toHire.join('; ')}. Call \`${tools.hire}\` for each. If your goal is no longer made of these, call \`${tools.split}\` to have it asked again.`
+  return `Not handed in: ${named(left.atWork)} ${left.atWork.length === 1 ? 'is' : 'are'} not done. You get a message about each.`
+}
+
+/** What a team is told whose goal somebody changed. */
+export function changedGoalText(settings: Settings, by: string, old: string, goal: string): string {
+  return `${by} changed your goal. It was: ${old}\n\nIt is now: ${goal}\n\nSee what that changes in what is there. If it is made of other things now, call \`${settings.tools.split}\`.`
+}
+
+/** What a team is told when one below it is opened again. */
+export function reopenedText(settings: Settings, team: string, by: string): string {
+  return `${by} changed the goal of \`${team}\`, which was done. You get a message when it hands in again. Then join it anew and call \`${settings.tools.handIn}\`.`
+}
+
+/** What everybody who waited for a team is told. */
+export function waitedForText(team: string, folder: string, ended: string | undefined): string {
+  return ended === undefined ? `\`${team}\`, which you waited for, is done. It is in \`${folder}\`.` : `\`${team}\`, which you waited for, was ended: ${ended}`
+}
+
+/** What a hirer is told when somebody else ended a team it hired. */
+export function endedText(settings: Settings, team: string, by: string, why: string): string {
+  return `${by} ended \`${team}\`: ${why}\n\nHire again with \`${settings.tools.hire}\` if its part is still needed.`
+}
+
+/** What a hirer is told that took a result. */
+export function takenText(team: string, looks: boolean, left: LeftNames): string {
+  if (looks) return `You took \`${team}\`. A planner looks at it as well; you get a message.`
+  const open = [
+    ...left.toJudge.length === 0 ? [] : [`Waiting for you: ${named(left.toJudge)}.`],
+    ...left.stopped.length === 0 ? [] : [`Stopped: ${named(left.stopped)}.`],
+    ...left.atWork.length === 0 ? [] : [`Still at work: ${named(left.atWork)}.`],
+    ...left.toHire.length === 0 ? [] : [`Nobody was hired yet for: ${left.toHire.join('; ')}.`],
+  ]
+  return `You took \`${team}\`. ${open.length === 0 ? 'Everything you hired for is done.' : open.join(' ')}`
+}
+
+/** What each state of a team is there to reach. */
+export const stateGoals = {
+  asked: 'Find out what it is made of.',
+  hiring: (parts: readonly string[]): string => `Hire for every part: ${parts.join('; ')}.`,
+  joining: (together: string): string => together.length === 0 ? 'Get every part made and join them.' : `Get every part made and join them. ${together}`,
+  making: (finished: string | undefined): string => finished === undefined || finished.length === 0 ? 'Make it, and hold it beside the goal and what the user gave.' : `Make it. ${finished}`,
+  missing: (missing: string): string => `Get in what is missing: ${missing}`,
+  changed: 'See what the changed goal changes in what is there.',
+  reopened: (team: string): string => `Join \`${team}\` anew when it has handed in again.`,
+  checking: 'The checks of this job look at the result.',
+  opening: (hirer: string): string => `\`${hirer}\` opens the result and holds it against the goal.`,
+  looking: 'A planner looks at the result as the user would.',
+  taken: 'It was taken.',
+} as const
+
+/**
+ * The state of every team and worker, as the file says it that everybody reads: one line each, a team's hires below it.
+ * @param teams - the teams from the top; `people`: how many a manager has hired, `worker` for one agent that makes the goal
+ * itself, undefined while it is not known which it will be.
+ * @returns the content of the file.
+ */
+export function overviewText(teams: readonly (TeamLine & { readonly level: number; readonly people: number | 'worker' | undefined })[]): string {
+  const lines = teams.map(({ level, people, team, goal, standing }) => {
+    const who = people === undefined ? [] : [people === 'worker' ? 'one worker' : people === 0 ? 'team' : `team of ${people}`]
+    return `${'  '.repeat(level - 1)}- \`${team}\` (${[...who, standing].join(', ')}): ${firstLine(goal)}`
+  })
+  return `# Teams and workers\n\n${lines.join('\n')}\n`
+}
+
+/** What the sender of a message to the first agent is told. */
+export function rootUnreadText(root: string, hiredBy: string | undefined): string {
+  return `\`${root}\` reads no messages while the colony works. ${hiredBy === undefined || hiredBy === 'planner' ? 'Decide yourself, and say in your result what you decided.' : `Write to \`${hiredBy}\`, who hired you.`}`
+}
+
+/** What the first planner is told beside the user's task. */
+export function firstCallText(settings: Settings, pictures: readonly string[]): string {
+  const { dir, tools } = settings
+  return [
+    `Look at what the user asks for and at what came with it.${pictures.length === 0 ? '' : ` Their pictures: ${pictures.map(file => `\`${file}\``).join(', ')}.`}`,
+    `Write \`${dir}/JOB.md\` and \`${dir}/${MEASURE_FILE}\`. Then call \`${tools.hire}\`, and end your turn.`,
+    'A fresh planner is called when a result is in that it has to look at, when a check refuses the same team again, when a team stops, and when the user says something. It knows only what the files say.',
+  ].join('\n\n')
+}
+
+/** What the first planner is told when it ends its turn and nobody was hired. */
+export function nobodyHiredText(settings: Settings): string {
+  return `Nobody is hired yet, so nothing is being made. Call \`${settings.tools.hire}\`.`
+}
+
+/** Why a planner is called. */
+export type Call =
+  | {
+    readonly kind: 'look'
+    readonly team: string
+    readonly goal: string
+    readonly folder: string
+    readonly account: string
+    readonly checks: readonly string[]
+    /** Who took it already, and what they found; undefined when its hirer was a planner. */
+    readonly taken: { readonly by: string; readonly found: string } | undefined
+    /** What earlier looks found missing. */
+    readonly earlier: readonly string[]
+  }
+  | { readonly kind: 'refused'; readonly team: string; readonly check: string; readonly times: number; readonly found: string }
+  | { readonly kind: 'broken'; readonly team: string; readonly check: string; readonly command: string; readonly found: string }
+  | { readonly kind: 'stopped'; readonly team: string; readonly goal: string; readonly words: string }
+  | { readonly kind: 'said'; readonly text: string }
+
+function callText(settings: Settings, call: Call): string {
+  const { dir, tools } = settings
+  switch (call.kind) {
+    case 'look':
+      return [
+        `\`${call.team}\` handed in its result: ${call.account}`,
+        `It is in \`${call.folder}\`.${call.checks.length === 0 ? '' : ` These checks let it through: ${call.checks.join(', ')}.`}`,
+        `Its goal: ${call.goal}`,
+        ...call.taken === undefined ? [] : [`\`${call.taken.by}\` opened it and took it. It found: ${call.taken.found}`],
+        `Open the result yourself and look at it as the user would, beside what they said and the pictures they gave. Then call \`${tools.judge}\` with what you saw, and with what is missing if something is. The team gets your words.`,
+        ...call.taken === undefined ? [] : [`Report what you see wrong outside this piece as well. Write it to \`${call.taken.by}\`, who joins the pieces, with \`${settings.messageTool}\`: what is wrong, and what the user said or gave that shows it.`],
+        ...call.earlier.length === 0
+          ? []
+          : [`Earlier looks sent it back for:\n${list(call.earlier)}\n\nIf it does not get further, sending it back once more will not help. Then change what it is asked for with \`${tools.changeTeam}\`, or take it and say what stays open.`],
+        `After that, think of the teams still to come. What did this one show that they should know? A rule goes into \`${dir}/JOB.md\`, words for a role into \`${dir}/roles/\`, and what a program can tell into a check. Leave out what only this team needed. \`${dir}/JOB.md\` stays about a page. If there is nothing, change nothing.`,
+      ].join('\n\n')
+    case 'refused':
+      return `The check \`${call.check}\` has refused the result of \`${call.team}\` ${call.times} times in a row. The last time it said:\n\n${call.found}\n\nThe team goes on working on it. Look at the result and at the check. If the check is wrong, replace it with \`${tools.setCheck}\`. If the team does not know something, write it where it belongs: \`${dir}/JOB.md\`, \`${dir}/roles/\`, or the team's goal with \`${tools.changeTeam}\`.`
+    case 'broken':
+      return `The check \`${call.check}\` could not tell anything about the result of \`${call.team}\`, because it failed itself. The result went on without it. Its command: \`${call.command}\`\n\n${call.found}\n\nMend it with \`${tools.setCheck}\`, or take it out.`
+    case 'stopped':
+      return `\`${call.team}\`, which a planner hired, stopped before it handed in. ${call.words.length === 0 ? 'It wrote nothing.' : `The last it wrote: ${call.words}`}\n\nIts goal: ${call.goal}\n\nWrite to it with \`${settings.messageTool}\` if it is to go on. Or end it with \`${tools.changeTeam}\` and hire again. If you do neither, it is ended when you are done.`
+    case 'said':
+      return `The user says: ${call.text}\n\nDecide what this changes, and see that it reaches everybody it concerns, in the user's own words: with \`${tools.changeTeam}\` where it changes the goal of a team, in \`${dir}/JOB.md\` where all have to keep to it, with \`${tools.hire}\` where something new is to be made. A result the user is not content with goes back by a changed goal, also when it was done.`
+  }
+}
+
+/** The whole message a called planner starts with. */
+export function plannerCallText(settings: Settings, state: {
+  readonly task: string
+  readonly pictures: readonly string[]
+  readonly said: string | undefined
+  readonly rules: Rules
+  readonly teams: string | undefined
+  readonly checks: readonly string[]
+}, call: Call): string {
+  const { dir } = settings
+  return [
+    ...section('What the user asked for', state.task),
+    ...section('Their pictures', picturesText(state.pictures)),
+    ...section('What the user said since', state.said),
+    ...section(`\`${dir}/JOB.md\` as it stands`, state.rules.job),
+    ...section(`\`${dir}/${MEASURE_FILE}\` as it stands`, state.rules.measure),
+    ...section(`\`${dir}/roles/manager.md\` as it stands`, state.rules.manager),
+    ...section(`\`${dir}/roles/worker.md\` as it stands`, state.rules.worker),
+    ...section('The checks', list(state.checks)),
+    ...section('The teams', state.teams),
+    ...section('What you are called for', callText(settings, call)),
+    'Other planners may be at work beside you: read a file again right before you change it. End your turn when this is done.',
+  ].join('\n\n')
+}
+
+/** What a planner is told that would end its turn without having judged the result it was called for. */
+export function notJudgedText(settings: Settings, team: string): string {
+  return `\`${team}\` still waits. Call \`${settings.tools.judge}\` with what you saw, and with what is missing if something is.`
+}
+
+/** What an agent is told whose last request to its model failed. */
+export const GO_ON_TEXT = 'Your last request was not answered, for a reason outside of you. Go on where you were.'

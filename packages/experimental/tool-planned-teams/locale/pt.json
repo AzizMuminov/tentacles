@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Equipes planejadas",
-    "description": "Equipes de agentes que trabalham a partir de uma pasta de plano verificada, com entregas avaliadas e partes versionadas."
+    "title": "Equipes que dividem",
+    "description": "Equipes de agentes que contratam equipes para as partes do seu objetivo; o estado de cada uma pode ser lido e alterado de fora."
   }
 }

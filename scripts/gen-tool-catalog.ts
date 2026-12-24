@@ -680,14 +680,13 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@deepseek-ai/dsh-tool-planned-teams',
     dir: 'tool-planned-teams',
     source: 'packages/experimental/tool-planned-teams/src/index.ts',
-    requires: ['ctx.tools', 'ctx.subagents', 'ctx.workingDirectory', 'ctx.goals', 'ctx.shell', 'a calling Agent (the planner, a manager or a worker)'],
-    writes: ['tool/call', 'tool/result', 'plan, results and parts files under the plan folder', 'child session events and user/message deliveries to hirers during execution'],
+    requires: ['ctx.tools', 'ctx.subagents', 'ctx.workingDirectory', 'ctx.shell', 'ctx.systemPrompt', 'a calling Agent (a planner, a manager or a worker)'],
+    writes: ['tool/call', 'tool/result', 'the files of the colony folder', 'child session events and user/message deliveries to teams during execution'],
     async mount(ctx) {
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(SessionStore)
       await ctx.plugin(SubagentRuntime)
       registerCatalogSubagentProvider(ctx, 'mock')
-      await ctx.plugin(GoalService)
       await ctx.plugin(LocalSubprocessRuntime)
       await ctx.plugin(BashEnvPlugin)
       await ctx.plugin(LocalBashExecutor)
@@ -696,16 +695,14 @@ const TOOL_PACKAGES: ToolPackage[] = [
         planner: { agentPreset: 'planner' },
         manager: { agentPreset: 'manager' },
         worker: { agentPreset: 'worker' },
-        judge: { agentPreset: 'judge' },
       })
       const session = await createCatalogSession(ctx, 'tool-catalog-planner')
       catalogChildScopes.set(ctx, await announceCatalogAgent(ctx, session, ['tools', 'systemPrompt', 'agents']))
     },
     scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
-      'This boot starts the planner, whose one tool is `submit_plan`; each manager and worker that a running plan starts gets `hire` and `handover` instead. '
-      + 'The three tool names, the plan folder and the four role presets come from deployment config; this boot uses the defaults. '
-      + '`missesBeforeWayOut` adds `replaces` to `hire`, and `judgePictures.keep` adds a `pictures` array to the judges\' report.',
+      'This boot starts the first planner. Managers and workers get `hire`, `judge` and `change_team` as well, and `split`, `hand_in` and `wait_for` in place of `set_check`. '
+      + 'The tool names, the folder and the role presets come from deployment config; this boot uses the defaults.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-skill',
