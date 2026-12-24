@@ -1,0 +1,93 @@
+/**
+ * The question asked before a team starts: what would each of several people make? The answer decides whether one agent
+ * makes the goal or a manager hires for its parts.
+ * @module
+ */
+
+import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
+
+import type { Answer, Part } from './state.ts'
+
+/**
+ * The wording that divided every single house it was asked about into its building parts, 18 of 18, when four wordings
+ * were tried on two models. Another wording read "one thing" out of a whole town: change it only with a new comparison.
+ */
+export const QUESTION = 'If several people made this together, what would each of them make? Name the parts of the thing itself, each with what it has to be when it is finished, and say for each part whether one person makes it or whether it needs several people again. Putting the parts together and checking the whole is not one of them; somebody else does that afterwards. If it is so small that one person makes all of it in one go, say that it is one thing.'
+
+/** Form of the answer. */
+export const ANSWER_SCHEMA: ObjectJsonSchema = {
+  type: 'object',
+  properties: {
+    one_thing: { type: 'boolean', description: 'Whether one person makes all of it in one go.' },
+    parts: {
+      type: 'array',
+      description: 'The parts; empty when it is one thing.',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'What the part is called, in a few words.' },
+          finished: { type: 'string', description: 'What the part has to be when it is finished.' },
+          people: { type: 'string', enum: ['one', 'several'], description: 'Whether one person makes it or it needs several people again.' },
+        },
+        required: ['name', 'finished', 'people'],
+        additionalProperties: false,
+      },
+    },
+    together: { type: 'string', description: 'What has to be true of the whole once the parts are in, in one sentence; empty when it is one thing.' },
+  },
+  required: ['one_thing', 'parts', 'together'],
+  additionalProperties: false,
+}
+
+/** A goal above the one asked about. */
+export interface Above {
+  readonly goal: string
+  /** Names of its parts. */
+  readonly parts: readonly string[]
+}
+
+/** The goals above one, from the top, each with its parts. */
+function aboveText(above: readonly Above[]): string {
+  if (above.length === 0) return 'There is no goal above this one.'
+  const lines = above.map(({ goal, parts }) => `- ${goal}${parts.length === 0 ? '' : `\n  Its parts, each with somebody of its own: ${parts.join('; ')}`}`)
+  return `The goals above this one, from the top:\n${lines.join('\n')}`
+}
+
+/**
+ * The question about one goal, as it follows the user's words and pictures.
+ * @param spec - `pictures`: whether pictures of the user came before it; `above`: the goals above, from the top; `goal`:
+ * the goal; `exists`: what has been made so far and by whom, one line each.
+ * @returns the text.
+ */
+export function questionText(spec: {
+  readonly pictures: boolean
+  readonly above: readonly Above[]
+  readonly goal: string
+  readonly exists: string
+}): string {
+  return [
+    `Above are the user's words${spec.pictures ? ' and their pictures' : ''}.`,
+    aboveText(spec.above),
+    `The goal: ${spec.goal}`,
+    `What exists so far: ${spec.exists}`,
+    QUESTION,
+  ].join('\n\n')
+}
+
+/**
+ * Read an answer that has the form of {@link ANSWER_SCHEMA}.
+ * @param value - the answer; the subagent runtime has held it against the form.
+ * @returns the parts, or an answer without parts for one thing; undefined when there is no answer. Fewer than two named
+ * parts are one thing.
+ */
+export function readAnswer(value: unknown): Answer | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { one_thing: one, parts, together } = value as { one_thing: boolean; parts: Part[]; together: string }
+  const named = new Map<string, Part>()
+  for (const part of parts) {
+    const name = part.name.trim()
+    const key = name.toLowerCase()
+    if (name.length > 0 && !named.has(key)) named.set(key, { name, finished: part.finished.trim(), people: part.people })
+  }
+  return one || named.size < 2 ? { parts: [], together: '' } : { parts: [...named.values()], together: together.trim() }
+}

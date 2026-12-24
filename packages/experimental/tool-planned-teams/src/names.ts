@@ -1,0 +1,98 @@
+/**
+ * Names of hired teams, and which named part of a goal a hire is for.
+ * @module
+ */
+
+import { ROOT_AGENT_NAME } from '@deepseek-ai/dsh-subagent'
+
+import type { Part } from './state.ts'
+
+/** Name under which messages from outside reach a planner, and who hired the first teams. */
+export const PLANNER = 'planner'
+
+/** The most characters the subagent runtime takes for an agent's own name. */
+const NAME_CHARS = 32
+/** The most words of a goal that become a name. */
+const NAME_WORDS = 4
+/** Words a goal can begin with that say nothing about the thing. */
+const FILLER = new Set([
+  'build', 'make', 'create', 'design', 'write', 'draw', 'model', 'produce', 'prepare', 'develop',
+  'a', 'an', 'the', 'its', 'their', 'our', 'and', 'or', 'of', 'for', 'on', 'in', 'at', 'to', 'with', 'by', 'from', 'as',
+])
+
+function wordsOf(text: string): string[] {
+  return text.normalize('NFKD').replaceAll(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 0)
+}
+
+/** What stands before the first colon, full stop or line break: what a goal calls its thing. */
+function headOf(goal: string): string {
+  return goal.trim().split(/[:.\n]/, 1)[0] ?? ''
+}
+
+function withoutFiller(words: readonly string[]): readonly string[] {
+  const first = words.findIndex(word => !FILLER.has(word))
+  return first < 0 ? [] : words.slice(first)
+}
+
+function begins(words: readonly string[], start: readonly string[]): boolean {
+  return start.length > 0 && start.every((word, index) => words[index] === word)
+}
+
+function holds(words: readonly string[], inner: readonly string[]): boolean {
+  return words.some((_, index) => begins(words.slice(index), inner))
+}
+
+/** The words of a text that say what it is about, each in one form for one thing and for several. */
+function telling(text: string): Set<string> {
+  return new Set(wordsOf(text).filter(word => !FILLER.has(word)).map(word => word.length > 3 ? word.replace(/e?s?$/, '') : word))
+}
+
+/**
+ * Which of the named parts a hire is for: the part its goal begins with, or else every part named before the first
+ * colon, full stop or line break. A goal in other words is for the part that shares the most words with what stands
+ * there without the hirer's own name, then with the first sentence; the first sentence alone counts when nothing but
+ * the hirer's own name stands there.
+ * @param goal - the goal of the hire.
+ * @param parts - the parts the hirer's goal is made of.
+ * @param hirer - the hirer's own name; hirers begin goals with it.
+ * @returns the names of the parts; none when the goal is about none of them.
+ */
+export function partsMeant(goal: string, parts: readonly Part[], hirer: string): string[] {
+  const words = withoutFiller(wordsOf(goal))
+  const own = parts.map(part => ({ name: part.name, words: withoutFiller(wordsOf(part.name)) }))
+  const first = own.filter(part => begins(words, part.words)).sort((a, b) => b.words.length - a.words.length).at(0)
+  if (first !== undefined) return [first.name]
+  const head = wordsOf(headOf(goal))
+  const named = own.filter(part => holds(head, part.words)).map(part => part.name)
+  if (named.length > 0) return named
+  const hirerWords = telling(hirer)
+  const title = [...telling(headOf(goal))].filter(word => !hirerWords.has(word))
+  const opening = [...telling(goal.trim().split(/\.\s|\n/, 1)[0] ?? '')]
+  const near = parts.map((part) => {
+    const partWords = telling(part.name)
+    const sharedWith = (others: readonly string[]): number => others.filter(word => partWords.has(word)).length
+    return { name: part.name, size: partWords.size, inTitle: sharedWith(title), inOpening: sharedWith(opening) }
+  })
+    .filter(({ size, inTitle, inOpening }) => title.length > 0 ? inTitle > 0 : inOpening >= Math.min(size, 2) && inOpening > 0)
+    .sort((a, b) => b.inTitle - a.inTitle || b.inOpening - a.inOpening)
+  return near.filter(({ inTitle, inOpening }) => inTitle === near[0]?.inTitle && inOpening === near[0].inOpening).map(({ name }) => name)
+}
+
+/**
+ * A name for a team, made from its goal: lower-case letters, digits and hyphens, starting with a letter.
+ * @param goal - the goal, or the name of the part it is for.
+ * @param taken - the names its hirer has given already.
+ * @returns the name, with a number behind it when it was given before.
+ */
+export function nameFrom(goal: string, taken: ReadonlySet<string>): string {
+  const kept = wordsOf(headOf(goal)).filter(word => !FILLER.has(word)).slice(0, NAME_WORDS)
+  while (kept.length > 1 && kept.join('-').length > NAME_CHARS) kept.pop()
+  const plain = kept.join('-').replace(/^(?=\d)/, 'no-').slice(0, NAME_CHARS) || 'team'
+  const free = (name: string): boolean => !taken.has(name) && name !== ROOT_AGENT_NAME && name !== PLANNER
+  if (free(plain)) return plain
+  for (let number = 2; ; number += 1) {
+    const ending = `-${number}`
+    const name = `${plain.slice(0, NAME_CHARS - ending.length)}${ending}`
+    if (free(name)) return name
+  }
+}

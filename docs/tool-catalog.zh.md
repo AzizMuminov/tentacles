@@ -46,7 +46,7 @@
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.workingDirectory`、`ctx.tools`、`ctx.lsp`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，因此其模型可见 schema 在更换提供方时保持稳定。运行时要求已注册提供方，例如 `@deepseek-ai/dsh-lsp-stdio`；如果没有提供方，查询会返回结构化 `LSP_UNAVAILABLE` 错误，而不会改变 schema。 |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`、`ctx.workflowEngine`、`ctx.subagents`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents every fresh round)` | `tool/call`、`tool/result`、`workflow and child session events during execution` | - | 固定的前台工作流会在每个 Round 启动一个全新的结构化子级；模型只能选择不可变目标和可选的 Round 上限。 |
 | `@deepseek-ai/dsh-tool-hire` | `hand_in`、`hire`、`review` | `ctx.tools`、`ctx.subagents`、`ctx.agents`、`ctx.systemPrompt`、`a calling Agent (the hirer of every started agent)` | `tool/call`、`tool/result`、`child session events and user/message deliveries to hirers during execution` | - | 角色列表、`role` 枚举、三个工具名称和评审轮数量来自部署配置；本次启动使用两个示例角色和三个评审轮。`goalLists` 为 `hire` 描述增加一个必填的 `goals` 数组和一个段落；`maxOwnCalls` 再增加一个段落。`hand_in` 和 `review` 只在配置了 `review` 时存在，`review.handIn: false` 会去掉 `hand_in`。 |
-| `@deepseek-ai/dsh-tool-planned-teams` | `submit_plan` | `ctx.tools`、`ctx.subagents`、`ctx.workingDirectory`、`ctx.goals`、`ctx.shell`、`a calling Agent (the planner, a manager or a worker)` | `tool/call`、`tool/result`、`plan, results and parts files under the plan folder`、`child session events and user/message deliveries to hirers during execution` | - | 本次启动只启动规划者，它唯一的工具是 `submit_plan`；运行中的计划所启动的每个经理和工作者改为得到 `hire` 和 `handover`。三个工具名称、计划文件夹和四个角色预设来自部署配置；本次启动使用默认值。`missesBeforeWayOut` 为 `hire` 增加 `replaces`，`judgePictures.keep` 为评判者的报告增加一个 `pictures` 数组。 |
+| `@deepseek-ai/dsh-tool-planned-teams` | `change_team`、`hire`、`judge`、`set_check` | `ctx.tools`、`ctx.subagents`、`ctx.workingDirectory`、`ctx.shell`、`ctx.systemPrompt`、`a calling Agent (a planner, a manager or a worker)` | `tool/call`、`tool/result`、`the files of the colony folder`、`child session events and user/message deliveries to teams during execution` | - | 本次启动只启动第一个规划者。管理者和 worker 同样得到 `hire`、`judge` 和 `change_team`，并以 `split`、`hand_in` 和 `wait_for` 代替 `set_check`。工具名称、文件夹和角色预设来自部署配置；本次启动使用默认值。 |
 | `@deepseek-ai/dsh-tool-skill` | `skill` | `ctx.workingDirectory`、`ctx.tools`、`ctx.agents`、`ctx.skills` | `tool/call`、`tool/result`、`user/message replacement catalogs via agent.inject()` | - | - |
 | `@deepseek-ai/dsh-tool-session-list` | `list_session`、`list_workspace` | `ctx.tools`、`ctx.sessions`、`ctx.sessionQuery`、`ctx.workspaceRegistry`、`ctx.sessionProjections` | `tool/call`、`tool/result` | - | 选择启用后，可读取已挂载运行时中全部 Workspace 和 Session 的列表元数据。冷会话的标题和活动时间使用可选的投影缓存；值缺失时，标题为 null，最近活动时间取创建时间。不会激活 Agent。 |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`、`session_event_search`、`session_event_trace`、`session_search`、`session_trace` | `ctx.tools`、`ctx.systemPrompt`、`ctx.sessionQuery`、`ctx.agents`、`a calling Agent for workspace authority` | `tool/call`、`tool/result` | - | 这 5 个只读工具会隐藏提供方游标，并根据不可变的调用 agent 会话为每个结果授权。该包需要选择启用；需要强制截止时间或限制行内输出的组合还会挂载通用超时或 spill 策略。 |
@@ -2274,24 +2274,132 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ## `@deepseek-ai/dsh-tool-planned-teams`
 
-### `submit_plan`
+### `change_team`
 
-检查计划文件夹 `plan/` 并把它交出去执行。计划的文件写好后调用它。
-
-检查发现问题时，它逐条返回问题及其所在文件：修好后再次调用。检查通过后，各团队按计划工作，你不需要再做什么。
-
-如果计划的各部分要组装成一个整体，计划中有 `WHOLE.md`：front matter 写 `owner:`（制作整体的团队），整体有对应内容时再写 `start:`（一条在整体文件夹中运行的命令，会自行结束，整体无法启动时失败）和 `open:`（人如何打开它），然后写整体是什么。每个 `TEAM.md` 在 front matter 的 `part:` 中写明其团队工作的那一个文件夹。评判者接受一个目标时，该文件夹会作为编号版本保存在 `parts/<team>/` 下，`parts/<team>/current` 是最新被接受的版本。整体和每个团队都从那里取部分，从不从团队工作的文件夹中取。
+修改一个团队：给它另一个目标（已完成的团队也可以），暂停它的工作或让它继续，或者结束它。
 
 ```json
 {
   "type": "object",
-  "properties": {}
+  "properties": {
+    "team": {
+      "type": "string",
+      "description": "Name of the team, such as `first/second`."
+    },
+    "goal": {
+      "type": "string",
+      "description": "Its whole goal as it is from now on."
+    },
+    "paused": {
+      "type": "boolean",
+      "description": "`true` holds the work on it and on everything below it, `false` lets it go on."
+    },
+    "end": {
+      "type": "string",
+      "description": "Why the work on it ends, for good, with everything below it."
+    }
+  },
+  "required": [
+    "team"
+  ]
 }
 ```
 
 来源：[`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
 
-本次启动只启动规划者，它唯一的工具是 `submit_plan`；运行中的计划所启动的每个经理和工作者改为得到 `hire` 和 `handover`。三个工具名称、计划文件夹和四个角色预设来自部署配置；本次启动使用默认值。`missesBeforeWayOut` 为 `hire` 增加 `replaces`，`judgePictures.keep` 为评判者的报告增加一个 `pictures` 数组。
+### `hire`
+
+为工作的一部分雇用。说明它完成时必须是什么样子。
+
+你雇用的 agent 会得到用户的原话和图片、上层目标、这项工作的规则和一个文件夹，但得不到你的对话内容。如果这部分包含几件事，它会得到一个为这些事雇用的管理者；这在它开始时才弄清，你不必决定。
+
+它独立工作，你可以继续做自己的事。它交付或停下时，你会收到消息。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "goal": {
+      "type": "string",
+      "description": "A short name for the piece, then a colon, then what it has to be when it is finished."
+    }
+  },
+  "required": [
+    "goal"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
+
+### `judge`
+
+亲自打开交给你的成果之后，说明你看到了什么。不写 `missing` 就接受它。写了 `missing` 就退回它。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "team": {
+      "type": "string",
+      "description": "Name of the team, such as `first/second`."
+    },
+    "found": {
+      "type": "string",
+      "description": "What you saw when you opened the result."
+    },
+    "missing": {
+      "type": "string",
+      "description": "What it still lacks, exactly enough to act on. Leave it out to take the result."
+    }
+  },
+  "required": [
+    "team",
+    "found"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
+
+### `set_check`
+
+为这项工作添加一项检查，替换同名的检查，或者去掉一项检查。检查是一条查看成果的命令，会对它所针对的团队交付的每份成果运行。
+
+它在工作目录中运行，从 `$RESULT` 得到成果的文件夹，从 `$TEAM` 得到团队的名称。以退出码 0 结束表示放行成果，以 10 结束表示拒绝成果；团队会得知它输出的内容。其他任何退出码都表示检查自身失败，成果不经它继续。
+
+它会先在某个必须拒绝的东西上试用，只有拒绝了它才会被添加。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "A short name."
+    },
+    "command": {
+      "type": "string",
+      "description": "The command. Leave it out to take the check out."
+    },
+    "refuses": {
+      "type": "string",
+      "description": "Path of something it has to refuse, made as a result would be. It is given to the check as `$RESULT`."
+    },
+    "teams": {
+      "type": "string",
+      "description": "The teams it is for: their names, where `*` stands for any one name and `**` for any number of levels. Default `**`, all of them."
+    }
+  },
+  "required": [
+    "name"
+  ]
+}
+```
+
+来源：[`packages/experimental/tool-planned-teams/src/index.ts`](../packages/experimental/tool-planned-teams/src/index.ts)
+
+本次启动只启动第一个规划者。管理者和 worker 同样得到 `hire`、`judge` 和 `change_team`，并以 `split`、`hand_in` 和 `wait_for` 代替 `set_check`。工具名称、文件夹和角色预设来自部署配置；本次启动使用默认值。
 
 <a id="deepseek-aidsh-tool-skill"></a>
 

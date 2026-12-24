@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Equipos planificados",
-    "description": "Equipos de agentes que trabajan a partir de una carpeta de plan revisada, con entregas evaluadas y partes con versiones."
+    "title": "Equipos que reparten",
+    "description": "Equipos de agentes que contratan equipos para las partes de su objetivo; el estado de cada uno se puede leer y cambiar desde fuera."
   }
 }

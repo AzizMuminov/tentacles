@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Planned teams",
-    "description": "Teams of agents that work from a checked plan folder, with judged hand-overs and versioned parts."
+    "title": "Teams that share",
+    "description": "Teams of agents that hire teams for the parts of their goal, each with a state that can be read and changed from outside."
   }
 }

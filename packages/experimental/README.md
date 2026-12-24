@@ -55,7 +55,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`tool-terminal`](tool-terminal/README.md) | Persistent terminal tools | — |
 | [`terminal-panel`](terminal-panel/README.md) | Agent terminals in the Web sidebar and read-only user terminal tools | — |
 | [`tool-ralph`](tool-ralph/README.md) | Bounded repeated delegated tasks | — |
-| [`tool-planned-teams`](tool-planned-teams/README.md) | Teams of agents working from a checked plan folder, with judged hand-overs and versioned parts | — |
+| [`tool-planned-teams`](tool-planned-teams/README.md) | Teams of agents that hire teams for the parts of their goal, each with a state that can be read and changed from outside | — |
 | [`skill-badge`](skill-badge/README.md) | The powered-by-dsh badge skill | — |
 | [`translator`](translator/README.md) | Anonymous Google and Bing text translation | `ctx.translator` |
 | [`client-ui-cot-translation`](client-ui-cot-translation/README.md) | Expanded reasoning translation and original-text controls | `ctx.cotTranslation` |

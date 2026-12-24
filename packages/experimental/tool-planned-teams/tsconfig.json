@@ -21,9 +21,6 @@
       "path": "../../util/brand"
     },
     {
-      "path": "../../goal/goal"
-    },
-    {
       "path": "../../core/agent"
     },
     {
@@ -51,7 +48,10 @@
       "path": "../../util/error"
     },
     {
-      "path": "../../util/values"
+      "path": "../../core/system-prompt"
+    },
+    {
+      "path": "../../attachment/attachment"
     }
   ]
 }

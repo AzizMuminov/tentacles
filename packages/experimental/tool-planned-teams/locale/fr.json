@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Équipes planifiées",
-    "description": "Équipes d'agents travaillant à partir d'un dossier de plan vérifié, avec des remises évaluées et des parties versionnées."
+    "title": "Équipes qui partagent",
+    "description": "Des équipes d'agents qui engagent des équipes pour les parties de leur objectif ; l'état de chacune se lit et se modifie de l'extérieur."
   }
 }
