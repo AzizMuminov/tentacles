@@ -1534,7 +1534,7 @@ function presentClone(args: CloneArgs): ToolCallView {
 function clonePrompt(task: string): string {
   return [
     'You are a copy of the agent whose conversation stands above. That agent started you with the task below and goes on with its own work, so everything above is yours to draw on, and the work it describes is not yours to do: do the task below and nothing else.',
-    'You have the same tools as that agent. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.',
+    'Your tools are the ones given to you, which can be fewer than that agent has. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.',
     `Your task:\n${task}`,
   ].join('\n\n')
 }
@@ -2010,10 +2010,11 @@ export function apply(ctx: Context, config: Config): void {
   if (clone !== undefined) {
     const cloneTool = defineTool({
       name: clone.toolName,
-      description: 'Start a copy of yourself and give it one task. The copy begins with your whole conversation up to this message, so it knows everything you have read, been told and decided, and it has your tools: its task can be short and can refer to what you already know. '
+      description: 'Start a copy of yourself and give it one task. The copy begins with your whole conversation up to this message, so it knows everything you have read, been told and decided: its task can be short and can refer to what you already know. '
         + 'It does that task only, on its own, and this call returns its final reply when it has finished. '
-        + 'Use it to do independent parts of your own work at the same time: several calls in one message run side by side, and you go on when all of them have returned. '
-        + 'A copy sees nothing you do after this message, and you see nothing of its work but its reply and what it wrote to disk, so give each copy a part that does not need the others\' results and a place of its own to write.',
+        + 'Use it for help with what you are making yourself, where the helper has to know what you know: several calls in one message run side by side, and you go on when all of them have returned. '
+        + 'A part that stands on its own is not for a copy: hire for it, if you can. '
+        + 'A copy sees nothing you do after this message, and you see nothing of its work but its reply and what it wrote to disk, so give each copy a task that does not need the others\' results and a place of its own to write.',
       parameters: {
         task: {
           type: 'string',

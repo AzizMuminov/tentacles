@@ -2912,7 +2912,7 @@ describe('dsh-tool-hire: copies of the calling agent', () => {
       prompt: [{
         type: 'text',
         text: 'You are a copy of the agent whose conversation stands above. That agent started you with the task below and goes on with its own work, so everything above is yours to draw on, and the work it describes is not yours to do: do the task below and nothing else.\n\n'
-          + 'You have the same tools as that agent. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.\n\n'
+          + 'Your tools are the ones given to you, which can be fewer than that agent has. It receives nothing from you but your final reply, and that reply ends your task: give it only when the task is finished, and after every agent you hired or copied for it has reported to you. Say in it what you made, where it is, how you checked it, and what is still open.\n\n'
           + 'Your task:\nMake the tiles.',
       }],
     })
