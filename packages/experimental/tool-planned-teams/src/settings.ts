@@ -74,7 +74,7 @@ export interface Config {
   limits?: {
     /** A goal. Default 6000. */
     goalChars?: number
-    /** What is given on of `JOB.md`, and of the words for a role. Default 8000. */
+    /** What is given on of `JOB.md`, of `TEAM-OR-WORKER.md`, and of the words for a role. Default 8000. */
     jobChars?: number
     /** What a team says about its result. Default 4000. */
     accountChars?: number

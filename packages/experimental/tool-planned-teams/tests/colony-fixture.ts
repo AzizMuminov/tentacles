@@ -107,9 +107,10 @@ export const content: Part = async function* (first) {
   if (team !== undefined) yield call('judge', { team, found: 'It is what the user asked for.' })
 }
 
-/** The first planner: writes what everybody has to know and hires for each goal. */
+/** The first planner: writes what everybody has to know and what is worth a team, and hires for each goal. */
 export const planner = (...goals: string[]): Part => async function* () {
   yield call('write', { path: 'colony/JOB.md', text: 'Everything is written in plain words.' })
+  yield call('write', { path: 'colony/TEAM-OR-WORKER.md', text: 'A chapter is one worker\'s, and a book is worth a team.' })
   for (const goal of goals) yield call('hire', { goal })
 }
 

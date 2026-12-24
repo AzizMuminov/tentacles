@@ -4,6 +4,7 @@
  * @module
  */
 
+import { MEASURE_FILE } from './files.ts'
 import type { Rules, Said } from './files.ts'
 import type { Settings } from './settings.ts'
 import type { Part } from './state.ts'
@@ -55,7 +56,7 @@ const named = (teams: readonly string[]): string => teams.map(team => `\`${team}
 const section = (title: string, body: string | undefined): string[] => body === undefined || body.length === 0 ? [] : [`# ${title}\n\n${body}`]
 
 /** What everybody in the colony knows about it. */
-export const everyoneText = ({ dir }: Settings): string => `You are one of many agents in a colony. Someone hired you for this piece. You can hire too, and so can everyone you hire. A piece that holds several separate things comes out better when each of them has someone's whole attention, so share it. A piece that hangs closely together is best made by one. What every team is doing, the goals above yours and the rules of this job are in \`${dir}/\`. If you need something another team has, ask that team.`
+export const everyoneText = ({ dir }: Settings): string => `You are one of many agents in a colony. Someone hired you for this piece. You can hire too, and so can everyone you hire. A piece that holds several separate things comes out better when each of them has someone's whole attention, so share it. A piece that hangs closely together is best made by one. Whenever you hire, go by \`${dir}/${MEASURE_FILE}\`: it says with examples what is worth a team in this job, and what is worth one worker. Something tiny is never worth a team. What every team is doing, the goals above yours and the rules of this job are in \`${dir}/\`. If you need something another team has, ask that team.`
 
 /** What a manager is there for. */
 export const MANAGER_TEXT = 'You manage this team. The goal is yours, and the parts are made by those you hire. Hire for every part, say what the finished part has to be, and open what comes back before you take it. If it falls short, say what is missing or hire again. Join the parts and mend small things yourself. When you notice that you are making a part, hire for it instead.'
@@ -66,6 +67,7 @@ export const plannerText = ({ dir, tools }: Settings): string => `You are a plan
 Yours is what all of them need to know. It is in \`${dir}/\`:
 
 - \`${dir}/JOB.md\`, about half a page: what is being made and for whom, what holds for everybody whatever they make, and where files go. Every agent is given it whole. How the work is divided, and where a part goes or how large it is, belongs neither in it nor in a file beside it: a team that has parts made settles that.
+- \`${dir}/${MEASURE_FILE}\`, a few lines: examples from this job of what is worth a team and what is worth one worker. Judge by the size and the detail of what the user asks for. A team is worth it for a thing of its own that is made of several pieces; each of these pieces is worth a worker, and a thing made of such things is worth a team of teams. A small piece is not worth a team, however much detail it has. The colony can hold thousands of agents, so do not save on them: many things get many teams, and a thing with many pieces gets many workers. Where the user says who makes what, go by their words. Write down only the examples. They are not a list of what to hire for: a team still finds out itself what its piece is made of.
 - \`${dir}/roles/manager.md\` and \`${dir}/roles/worker.md\`: words for the managers or the workers of this job, once you know something that makes them better at it.
 - checks, which you add with \`${tools.setCheck}\`: programs that look at every result that is handed in.
 
@@ -152,6 +154,7 @@ export function briefText(settings: Settings, brief: {
     ...section('Their pictures', picturesText(brief.pictures)),
     ...section('What the user said since', brief.said),
     ...section('This job', bound(brief.rules.job, limits.jobChars)),
+    ...section('What is worth a team in this job, and what is worth one worker', bound(brief.rules.measure, limits.jobChars)),
     ...section(`For the ${brief.role}s of this job`, bound(brief.rules[brief.role], limits.jobChars)),
     ...section('The goals above yours, from the top', list(above)),
     ...section('Teams beside yours', brief.others),
@@ -206,6 +209,7 @@ export function changedRulesText(settings: Settings, role: 'manager' | 'worker',
   return [
     'A planner changed what this job\'s agents have to know. It holds from now on:',
     ...old.job === rules.job ? [] : [`# \`${dir}/JOB.md\`\n\n${bound(rules.job, limits.jobChars)}`],
+    ...old.measure === rules.measure ? [] : [`# \`${dir}/${MEASURE_FILE}\`\n\n${bound(rules.measure, limits.jobChars)}`],
     ...old[role] === rules[role] ? [] : [`# \`${dir}/roles/${role}.md\`\n\n${bound(rules[role], limits.jobChars)}`],
   ].join('\n\n')
 }
@@ -367,7 +371,7 @@ export function firstCallText(settings: Settings, pictures: readonly string[]): 
   const { dir, tools } = settings
   return [
     `Look at what the user asks for and at what came with it.${pictures.length === 0 ? '' : ` Their pictures: ${pictures.map(file => `\`${file}\``).join(', ')}.`}`,
-    `Write \`${dir}/JOB.md\`. Then call \`${tools.hire}\`, and end your turn.`,
+    `Write \`${dir}/JOB.md\` and \`${dir}/${MEASURE_FILE}\`. Then call \`${tools.hire}\`, and end your turn.`,
     'A fresh planner is called when a result is in that it has to look at, when a check refuses the same team again, when a team stops, and when the user says something. It knows only what the files say.',
   ].join('\n\n')
 }
@@ -438,6 +442,7 @@ export function plannerCallText(settings: Settings, state: {
     ...section('Their pictures', picturesText(state.pictures)),
     ...section('What the user said since', state.said),
     ...section(`\`${dir}/JOB.md\` as it stands`, state.rules.job),
+    ...section(`\`${dir}/${MEASURE_FILE}\` as it stands`, state.rules.measure),
     ...section(`\`${dir}/roles/manager.md\` as it stands`, state.rules.manager),
     ...section(`\`${dir}/roles/worker.md\` as it stands`, state.rules.worker),
     ...section('The checks', list(state.checks)),

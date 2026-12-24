@@ -27,7 +27,7 @@ import { isFor, REFUSE_CODE, runCheck } from './checks.ts'
 import type { Check } from './checks.ts'
 import { PlannedTeamsError } from './error.ts'
 import {
-  CHECKS_FILE, createFiles, JOB_FILE, OVERVIEW_FILE, readChecks, readRules, readSaid, readTeams, USER_FILE, userText,
+  CHECKS_FILE, createFiles, JOB_FILE, MEASURE_FILE, OVERVIEW_FILE, readChecks, readRules, readSaid, readTeams, USER_FILE, userText,
 } from './files.ts'
 import type { Rules, Said } from './files.ts'
 import { createLanes } from './lanes.ts'
@@ -273,7 +273,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
   const said: Said[] = []
   const held = new Set<() => void>()
   const untilOver = new Set<() => void>()
-  let rules: Rules = { job: '', manager: '', worker: '' }
+  let rules: Rules = { job: '', measure: '', manager: '', worker: '' }
   /** Planners called and not done yet. */
   let planners = 0
   let isOverviewDue = false
@@ -313,7 +313,9 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
 
   const refreshRules = async (): Promise<void> => {
     const read = await readRules(dir)
-    if (read.job !== rules.job || read.manager !== rules.manager || read.worker !== rules.worker) rules = read
+    const isSame = read.job === rules.job && read.measure === rules.measure
+      && read.manager === rules.manager && read.worker === rules.worker
+    if (!isSame) rules = read
   }
 
   const isFinished = (): boolean => firsts.length > 0 && planners === 0 && firsts.every(isOver)
@@ -398,12 +400,14 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
           role: settings.asker,
           label: `question: ${firstLine(goal, LABEL_CHARS)}`,
           content: async () => {
+            await refreshRules()
             const images = await shownPictures()
             const text = questionText({
               pictures: images.length > 0,
               above: above(team).map(one => ({ goal: one.goal, parts: (one.answer?.parts ?? []).map(part => part.name) })),
               goal,
               exists: existsText(team),
+              measure: bound(rules.measure, limits.jobChars),
             })
             return [{ type: 'text', text: task }, ...images, { type: 'text', text }]
           },
@@ -806,6 +810,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     if (hirer === undefined) {
       await refreshRules()
       if (rules.job.length === 0) throw new PlannedTeamsError(`Write \`${settings.dir}/${JOB_FILE}\` first: everybody you hire is given it.`, 'TEAM_NO_JOB')
+      if (rules.measure.length === 0) throw new PlannedTeamsError(`Write \`${settings.dir}/${MEASURE_FILE}\` first: whoever divides the work goes by it.`, 'TEAM_NO_JOB')
     } else {
       assertOpen(hirer)
       if (hirer.order.length >= deepest) throw new PlannedTeamsError('You are at the deepest level of teams and cannot hire. Make it yourself.', 'TEAM_TOO_DEEP')
@@ -1126,7 +1131,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
               .map(hire => hire.lies === 'hirer' ? { ...lineOf(hire), standing: 'handed in, and waits for you to open and judge it' } : lineOf(hire)),
             waitsFor: namesOf([...team.waitsFor]),
           })],
-        ...old === undefined || (old.job === rules.job && old[team.role] === rules[team.role])
+        ...old === undefined || (old.job === rules.job && old.measure === rules.measure && old[team.role] === rules[team.role])
           ? []
           : [changedRulesText(settings, team.role, old, rules)],
       ]

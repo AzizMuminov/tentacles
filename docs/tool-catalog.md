@@ -2303,9 +2303,9 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 ### `hire`
 
-Hire for a piece of the work. Say what it has to be when it is finished.
+Hire for a piece of the work: a thing that is worth a team, or a piece that is worth one worker. Go by the examples in `colony/TEAM-OR-WORKER.md`. Say what it has to be when it is finished.
 
-Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. If the piece holds several things, it gets a manager who hires for them; that is found out when it starts, and you do not have to decide it.
+Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. What is worth a team gets a manager who hires for its pieces; a separate agent settles that by the same examples when the work on it starts.
 
 It works on its own while you go on. You get a message when it hands in, or if it stops.
 

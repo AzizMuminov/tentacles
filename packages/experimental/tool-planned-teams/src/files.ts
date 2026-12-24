@@ -1,6 +1,6 @@
 /**
- * The colony's folder. The planners write `JOB.md` and `roles/`; everything else in it is written by the program:
- * the state of every team, the overview, the user's words, the list of checks, and a record of each team.
+ * The colony's folder. The planners write `JOB.md`, `TEAM-OR-WORKER.md` and `roles/`; everything else in it is written
+ * by the program: the state of every team, the overview, the user's words, the list of checks, and a record of each team.
  * @module
  */
 
@@ -13,6 +13,8 @@ import type { TeamFile } from './state.ts'
 
 /** What everybody has to know, written by the planners. */
 export const JOB_FILE = 'JOB.md'
+/** What is worth a team in this job and what one worker makes, written by the planners. */
+export const MEASURE_FILE = 'TEAM-OR-WORKER.md'
 /** One line for each team. */
 export const OVERVIEW_FILE = 'TEAMS.md'
 /** What the user asked for and what they said later. */
@@ -26,9 +28,11 @@ export const RECORDS_DIR = 'records'
 /** Folder of the words the planners write for a role. */
 export const ROLES_DIR = 'roles'
 
-/** What the planners wrote for everybody and for each role; empty where they wrote nothing. */
+/** What the planners wrote: for everybody, for whoever divides work, and for each role; empty where they wrote nothing. */
 export interface Rules {
   readonly job: string
+  /** Content of {@link MEASURE_FILE}. */
+  readonly measure: string
   readonly manager: string
   readonly worker: string
 }
@@ -89,8 +93,8 @@ async function readIfThere(path: string): Promise<string> {
  * @returns the texts as they stand.
  */
 export async function readRules(dir: string): Promise<Rules> {
-  const [job, manager, worker] = await Promise.all([JOB_FILE, `${ROLES_DIR}/manager.md`, `${ROLES_DIR}/worker.md`].map(async file => (await readIfThere(join(dir, file))).trim()))
-  return { job: job ?? '', manager: manager ?? '', worker: worker ?? '' }
+  const [job, measure, manager, worker] = await Promise.all([JOB_FILE, MEASURE_FILE, `${ROLES_DIR}/manager.md`, `${ROLES_DIR}/worker.md`].map(async file => (await readIfThere(join(dir, file))).trim()))
+  return { job: job ?? '', measure: measure ?? '', manager: manager ?? '', worker: worker ?? '' }
 }
 
 /**

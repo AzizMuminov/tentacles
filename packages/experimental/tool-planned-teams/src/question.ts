@@ -53,10 +53,14 @@ function aboveText(above: readonly Above[]): string {
   return `The goals above this one, from the top:\n${lines.join('\n')}`
 }
 
+/** The planner's examples, and what they decide. */
+const measureText = (measure: string): string => `What is worth a team in this job, and what is worth one worker, by examples:\n\n${measure}\n\nGo by these examples. Several people make a part only when the examples call it worth a team, or when it is as big as what they call so. A piece of such a thing is one person's, however much work is in it; when the goal is such a piece itself, it is one thing. Name as many parts as there are: what has to be done for each of many is a part for each of them. Where many such parts stand beside others, name them together as one part that several people make. What the goals above name beside this one is made by others already: build on it, and do not name it again.`
+
 /**
  * The question about one goal, as it follows the user's words and pictures.
  * @param spec - `pictures`: whether pictures of the user came before it; `above`: the goals above, from the top; `goal`:
- * the goal; `exists`: what has been made so far and by whom, one line each.
+ * the goal; `exists`: what has been made so far and by whom, one line each; `measure`: what the planners wrote about what
+ * is worth a team in this job, empty when they wrote nothing.
  * @returns the text.
  */
 export function questionText(spec: {
@@ -64,12 +68,14 @@ export function questionText(spec: {
   readonly above: readonly Above[]
   readonly goal: string
   readonly exists: string
+  readonly measure: string
 }): string {
   return [
     `Above are the user's words${spec.pictures ? ' and their pictures' : ''}.`,
     aboveText(spec.above),
     `The goal: ${spec.goal}`,
     `What exists so far: ${spec.exists}`,
+    ...spec.measure.length === 0 ? [] : [measureText(spec.measure)],
     QUESTION,
   ].join('\n\n')
 }

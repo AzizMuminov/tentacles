@@ -35,19 +35,22 @@ Choose this package for a goal that is made of parts which are made of parts aga
 
 `hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one part that the question already gave to one person, or the team is at the deepest level the subagent runtime allows. A worker whose piece turns out to hold several things calls `split`, is told its parts, and manages the team from then on; a manager never becomes a worker.
 
+Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a thing of its own made of several pieces is worth a team, and each piece is worth a worker. It sets no number of agents. The file is read again for every question, so a change to it holds from the next one on.
+
 ### States and hand-in
 
 A team is `planning`, `working`, `judging` or `done`. `hand_in` is refused, with names, while a part has nobody on it or a hire is not done. A turn ends with `wait_for`, and with a refused `hand_in` when nothing is left but to wait for hires at work; the next message wakes the agent. A result goes through the checks of the job, then to whoever hired the team, who calls `judge`; a fresh planner also looks at the results of the upper `plannerLooks` levels. Whatever is missing sends the team back to `planning` with that as its next aim. An agent is told its goal and state again each time it wakes.
 
 ### What planners add during a run
 
-A fresh planner is called for a result it has to look at, a check that keeps refusing a team, a check that fails itself, a stopped team without a manager above it, and words of the user. When it looks at one part, it is also asked to report what it sees wrong elsewhere to the team that joins the parts. It can change `JOB.md`, the words for a role, a goal, and the checks. `set_check` adds a shell command that gets `$RESULT`, `$TEAM` and the working directory: exit code 0 lets a result through, 10 refuses it, and anything else counts as a failure of the check, which holds nothing up. A new check is added only after it has refused the example it is said to refuse.
+A fresh planner is called for a result it has to look at, a check that keeps refusing a team, a check that fails itself, a stopped team without a manager above it, and words of the user. When it looks at one part, it is also asked to report what it sees wrong elsewhere to the team that joins the parts. It can change `JOB.md`, `TEAM-OR-WORKER.md`, the words for a role, a goal, and the checks. `set_check` adds a shell command that gets `$RESULT`, `$TEAM` and the working directory: exit code 0 lets a result through, 10 refuses it, and anything else counts as a failure of the check, which holds nothing up. A new check is added only after it has refused the example it is said to refuse.
 
 ### The colony folder
 
 | Path in `dir` | Written by | Content |
 |---|---|---|
 | `JOB.md` | planners | What everybody has to know. Every agent gets it whole. |
+| `TEAM-OR-WORKER.md` | planners | Examples of what is worth a team in this job and what is worth one worker. The question goes by it; every agent gets it. |
 | `roles/manager.md`, `roles/worker.md` | planners | Words for the managers or workers of this job. |
 | `TEAMS.md` | the program | Every team with its state and the first line of its goal. |
 | `teams/<name>.json` | the program | One team: goal, state, its next aim, parts, whom it waits for, checks, what is missing, result, folder. |
@@ -87,7 +90,7 @@ Each failure reaches the model as the error of its call, or the `failed/` folder
 | Code | When |
 |---|---|
 | `TEAM_PROVIDER_UNAVAILABLE`, `TEAM_PROVIDER_UNSUPPORTED` | The subagent provider is missing or lacks what the roles need. |
-| `TEAM_NO_JOB` | A planner hired before `JOB.md` was written. |
+| `TEAM_NO_JOB` | A planner hired before `JOB.md` and `TEAM-OR-WORKER.md` were written. |
 | `TEAM_TOO_DEEP` | The caller is at the deepest level and makes its goal itself. |
 | `TEAM_CIRCLE` | The team to wait for waits for the caller. |
 | `CHECK_LETS_ALL_PASS` | A new check did not refuse its example. |
@@ -147,7 +150,7 @@ Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a che
 
 #### What the model sees
 
-Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that a piece of several separate things is better shared, and where the state of every team is; managers also that the parts are made by those they hire. The asker has only its answer tool.
+Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that a piece of several separate things is better shared, that they go by the examples in `TEAM-OR-WORKER.md` whenever they hire, and where the state of every team is; managers also that the parts are made by those they hire. The asker has only its answer tool.
 
 #### Token effect
 
@@ -161,7 +164,7 @@ Prefix-stable for one role. A worker that becomes a manager gets another role te
 
 #### What the model sees
 
-The first message of a team holds the user's words, their pictures' paths, the rules of the job, the goals above, the teams beside it, its own goal, its parts and its folder. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
+The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is worth a team in it, the goals above, the teams beside it, its own goal, its parts and its folder. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
 
 #### Token effect
 

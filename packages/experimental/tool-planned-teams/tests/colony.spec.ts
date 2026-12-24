@@ -256,17 +256,20 @@ describe('a result nobody judges', () => {
 })
 
 describe('the first planner', () => {
-  it('cannot hire before it wrote what everybody has to know', async () => {
+  it('cannot hire before it wrote what everybody has to know and what is worth a team', async () => {
     const run = await openRun()
-    let refused = ''
+    const refused: string[] = []
     run.cast.play('lead', async function* (first) {
-      expect(first).toContain('Write `colony/JOB.md`. Then call `hire`, and end your turn.')
-      refused = yield call('hire', { goal: 'Handbook: it can be read.' })
+      expect(first).toContain('Write `colony/JOB.md` and `colony/TEAM-OR-WORKER.md`. Then call `hire`, and end your turn.')
+      refused.push(yield call('hire', { goal: 'Handbook: it can be read.' }))
+      yield call('write', { path: 'colony/JOB.md', text: 'Everything is written in plain words.' })
+      refused.push(yield call('hire', { goal: 'Handbook: it can be read.' }))
       yield* planner('Handbook: it can be read.')(first)
     })
     run.cast.play('handbook', maker())
     await run.begin()
-    expect(refused).toContain('Write `colony/JOB.md` first: everybody you hire is given it.')
+    expect(refused[0]).toContain('Write `colony/JOB.md` first: everybody you hire is given it.')
+    expect(refused[1]).toContain('Write `colony/TEAM-OR-WORKER.md` first: whoever divides the work goes by it.')
     expect((await run.team('handbook')).state).toBe('done')
   }, TIME)
 
@@ -284,6 +287,33 @@ describe('the first planner', () => {
 })
 
 describe('what planners add during the run', () => {
+  it('measures every goal that is divided, as it was written last', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Handbook: it can be read.', 'Atlas: it can be read.'))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ Maps: 'one', Towns: 'several' }))
+    run.cast.play('handbook', maker())
+    run.cast.play('planner: look handbook', async function* (first) {
+      expect(first).toContain('# `colony/TEAM-OR-WORKER.md` as it stands\n\nA chapter is one worker\'s, and a book is worth a team.')
+      yield call('write', { path: 'colony/TEAM-OR-WORKER.md', text: 'Two chapters are one worker\'s.' })
+      yield* content(first)
+    })
+    run.cast.play('atlas', async function* (first) {
+      await until(async () => (await run.team('handbook')).state === 'done', 'the handbook is done')
+      yield* manager(['maps', 'towns'])(first)
+    })
+    run.cast.play(/^atlas\//, maker())
+    await run.begin()
+    expect(run.told('question: Handbook: it can be read.')[0]).toContain('A chapter is one worker\'s, and a book is worth a team.')
+    expect(run.told('question: towns: it can be used.')[0]).toContain('Two chapters are one worker\'s.')
+    const hiring = run.cast.heard.filter(({ tools }) => tools.includes('hand_in'))
+    expect(new Set(hiring.map(({ who }) => who))).toEqual(new Set(['handbook', 'atlas', 'atlas/maps', 'atlas/towns']))
+    for (const { system, tools } of hiring) {
+      expect(tools).toContain('hire')
+      expect(system).toContain('Whenever you hire, go by `colony/TEAM-OR-WORKER.md`')
+    }
+    for (const who of ['handbook', 'atlas/maps']) expect(run.told(who)[0]).toContain('# What is worth a team in this job, and what is worth one worker\n\n')
+  }, TIME)
+
   it('reaches a team at work and every team after it', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.', 'Poster: it can be hung.'))
