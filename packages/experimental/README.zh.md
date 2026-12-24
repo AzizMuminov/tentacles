@@ -55,6 +55,8 @@ kind: "package-group"
 | [`tool-terminal`](tool-terminal/README.zh.md) | 持久终端工具 | — |
 | [`terminal-panel`](terminal-panel/README.zh.md) | Web 侧栏中的 Agent 终端与只读的用户终端工具 | — |
 | [`tool-ralph`](tool-ralph/README.zh.md) | 有界重复委派任务 | — |
+| [`tool-hire`](tool-hire/README.zh.md) | 按部署列出的角色雇用 agent、按请求评审与经评审的提交 | — |
+| [`web-search-openrouter`](web-search-openrouter/README.zh.md) | 通过 OpenRouter 的 web 插件进行 web 搜索，`ctx.web` 的提供方 | — |
 | [`tool-planned-teams`](tool-planned-teams/README.zh.md) | Agent 团队为各自目标的组成部分雇用新的团队，每个团队的状态都可以从外部读取和修改 | — |
 | [`skill-badge`](skill-badge/README.zh.md) | powered-by-dsh 徽章技能 | — |
 | [`translator`](translator/README.zh.md) | 免登录 Google 与 Bing 文本翻译 | `ctx.translator` |

@@ -55,6 +55,8 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`tool-terminal`](tool-terminal/README.md) | Persistent terminal tools | — |
 | [`terminal-panel`](terminal-panel/README.md) | Agent terminals in the Web sidebar and read-only user terminal tools | — |
 | [`tool-ralph`](tool-ralph/README.md) | Bounded repeated delegated tasks | — |
+| [`tool-hire`](tool-hire/README.md) | Hiring by deployment-listed roles, review on request and reviewed hand-in | — |
+| [`web-search-openrouter`](web-search-openrouter/README.md) | Web search through OpenRouter's web plugin, a provider for `ctx.web` | — |
 | [`tool-planned-teams`](tool-planned-teams/README.md) | Teams of agents that hire teams for the parts of their goal, each with a state that can be read and changed from outside | — |
 | [`skill-badge`](skill-badge/README.md) | The powered-by-dsh badge skill | — |
 | [`translator`](translator/README.md) | Anonymous Google and Bing text translation | `ctx.translator` |
