@@ -34,7 +34,7 @@ import { createLanes } from './lanes.ts'
 import { nameFrom, partsMeant, PLANNER } from './names.ts'
 import { createOutages } from './outage.ts'
 import { byBranch, createPlaces, createTurns } from './places.ts'
-import { ANSWER_SCHEMA, questionText, readAnswer } from './question.ts'
+import { ANSWER_SCHEMA, OPENING_TEXT, questionText, readAnswer } from './question.ts'
 import { PLUGIN } from './settings.ts'
 import type { RoleSpec, Settings } from './settings.ts'
 import { canGo } from './state.ts'
@@ -415,7 +415,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
               exists: existsText(team),
               measure: bound(rules.measure, limits.jobChars),
             })
-            return [{ type: 'text', text: task }, ...images, { type: 'text', text }]
+            return [{ type: 'text', text: OPENING_TEXT }, { type: 'text', text: task }, ...images, { type: 'text', text }]
           },
           schema: ANSWER_SCHEMA,
           back: false,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { ASKER_TEXT } from '../src/texts.ts'
 import {
   call, content, handingInWhenDone, madeOf, maker, manager, openRun, planner, restUntil, say, takeDown, TASK, TIME, until, workUntil,
 } from './colony-fixture.ts'
@@ -15,8 +16,13 @@ describe('a goal of one thing', () => {
 
     const [question = ''] = run.told('question: Handbook: it can be read.')
     expect(question).toContain(`${TASK}\nAbove are the user's words.`)
-    expect(run.cast.heard.find(({ who }) => who.startsWith('question'))?.tools).toEqual(['structured_output'])
-    expect(question).toContain('There is no goal above this one.\n\nThe goal: Handbook: it can be read.\n\nWhat exists so far: nothing has been made yet.')
+    const asked = run.cast.heard.find(({ who }) => who.startsWith('question'))
+    expect(asked?.tools).toEqual(['structured_output'])
+    // Nothing about tools it has not.
+    expect(asked?.system).toBe(ASKER_TEXT)
+    // It reads that the work is not its own before it reads the work.
+    expect(question.indexOf(TASK)).toBeGreaterThan(question.indexOf('You do not do this work'))
+    expect(question).toContain('There is no goal above this one.\n\nThe goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\nHandbook: it can be read.\n</goal>\n\nWhat exists so far: nothing has been made yet.')
     const [brief = ''] = run.told('handbook')
     for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your folder is `work/handbook`.']) expect(brief).toContain(text)
     expect(run.told('planner: look handbook')[0]).toContain('`handbook` handed in its result: The handbook is in book.txt.')

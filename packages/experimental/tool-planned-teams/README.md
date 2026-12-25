@@ -150,7 +150,7 @@ Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a che
 
 #### What the model sees
 
-Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that the colony is a folder tree in which a team is a folder and a worker is a file, that `TEAM-OR-WORKER.md` says by examples what is a folder and what is a file in the job, and where the state of every team is; managers also that what is in their folder is made by those they hire. The question about a goal begins with the same sentences about the tree. The asker has only its answer tool.
+Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that the colony is a folder tree in which a team is a folder and a worker is a file, that `TEAM-OR-WORKER.md` says by examples what is a folder and what is a file in the job, and where the state of every team is; managers also that what is in their folder is made by those they hire. The asker has only its answer tool, and its system prompt is one short text: sections and runtime context of other plugins are left out, because it looked for the tools they describe. Its question opens by saying that others do the work, gives the goal as words written to them, and ends with the same sentences about the tree.
 
 #### Token effect
 

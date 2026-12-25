@@ -150,7 +150,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-规划者得到 `hire`、`judge`、`change_team` 和 `set_check`；管理者和 worker 得到 `hire`、`judge`、`change_team`、`split`、`hand_in` 和 `wait_for`。每个角色的系统提示词都以一段简短的文字开头：团队中的 agent 会得知自己是众多 agent 之一，colony 是一棵文件夹树，其中团队是文件夹、worker 是文件，`TEAM-OR-WORKER.md` 用例子说明这项工作中什么是文件夹、什么是文件，以及在哪里可以看到每个团队的状态；管理者还会得知，它的文件夹中的内容由它雇用的 agent 制作。关于目标的问题也以同样几句关于这棵树的话开头。回答问题者只有用来回答的工具。
+规划者得到 `hire`、`judge`、`change_team` 和 `set_check`；管理者和 worker 得到 `hire`、`judge`、`change_team`、`split`、`hand_in` 和 `wait_for`。每个角色的系统提示词都以一段简短的文字开头：团队中的 agent 会得知自己是众多 agent 之一，colony 是一棵文件夹树，其中团队是文件夹、worker 是文件，`TEAM-OR-WORKER.md` 用例子说明这项工作中什么是文件夹、什么是文件，以及在哪里可以看到每个团队的状态；管理者还会得知，它的文件夹中的内容由它雇用的 agent 制作。回答问题者只有用来回答的工具，它的系统提示词只有一段简短的文字：其他插件的段落和运行时上下文都被略去，因为它会去找那些文字所描述的工具。给它的问题先说明这项工作由别人来做，再把目标作为写给他们的话给出，最后是同样几句关于这棵树的话。
 
 #### Token 影响
 

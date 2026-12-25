@@ -4,6 +4,8 @@
  * @module
  */
 
+import { STRUCTURED_OUTPUT_TOOL } from '@deepseek-ai/dsh-subagent'
+
 import { MEASURE_FILE } from './files.ts'
 import type { Rules, Said } from './files.ts'
 import type { Settings } from './settings.ts'
@@ -83,8 +85,11 @@ The program writes everything else in there.
 
 The whole job is one folder, the top of the tree. With \`${tools.hire}\` you hire one team for it, however much it is. Say what it has to be when it is finished, not how to make it, and use the user's own words where they state it. That team hires for what is in it and joins it, and those it hires do the same with theirs. When the user asks for many teams, they come about this way, below the one you hire. If you hired for the things in it one by one, nobody would join them.`
 
-/** What the agent is there for that says what a goal is made of. */
-export const ASKER_TEXT = 'You are asked what is in a folder. You make nothing yourself: others do. Answer the question from what you are given.'
+/**
+ * The whole system prompt of the agent that says what a goal is made of. It has no tool but the one for its answer: with the
+ * instructions of other plugins for theirs, it looked for those and gave no answer that could be used.
+ */
+export const ASKER_TEXT = `You are asked what is in a folder. You make nothing yourself: others do. Answer the question from what you are given, by calling \`${STRUCTURED_OUTPUT_TOOL}\` once. Only that call counts as your answer.`
 
 /** How the pictures of the user are named to an agent. */
 export function picturesText(pictures: readonly string[]): string | undefined {

@@ -10,10 +10,16 @@ import type { Answer, Part } from './state.ts'
 import { FOLDERS_TEXT } from './texts.ts'
 
 /**
+ * What stands before everything else in the question. Most of what follows it is an order to somebody who builds: an agent that
+ * read the order first took the work for its own, looked for tools and gave an empty answer (14 of 16 times; none with this).
+ */
+export const OPENING_TEXT = 'You are asked one question, which stands at the end of this message: what is in the folder of one piece of work? You do not do this work, and you look nothing up: others do that. Answer from what stands here. First comes what the user asked for, then the goal, in the words that were written to the one who reaches it.'
+
+/**
  * What is asked about a goal, after {@link FOLDERS_TEXT}. The last two sentences bound the answer: without them a research
  * question was divided without an end, because every opened folder named more.
  */
-export const QUESTION = 'The goal is one folder or one file in that tree. What is in it? Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself. Putting them together and checking the whole is not one of them; somebody else does that afterwards. If the goal is a file, say so. Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.'
+export const QUESTION = 'It is a tree of work, not of paths on a disk. The goal is one folder or one file in it. What is in the goal? Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself. Putting them together and checking the whole is not one of them; somebody else does that afterwards. If the goal is a file, say so. Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.'
 
 /** Form of the answer. */
 export const ANSWER_SCHEMA: ObjectJsonSchema = {
@@ -58,7 +64,7 @@ function aboveText(above: readonly Above[]): string {
 const measureText = (measure: string): string => `What is a folder and what is a file in this job, by examples:\n\n${measure}\n\nWhat the goals above name beside this one is made by others already: build on it, and do not name it again.`
 
 /**
- * The question about one goal, as it follows the user's words and pictures.
+ * The question about one goal, as it follows {@link OPENING_TEXT} and the user's words and pictures.
  * @param spec - `pictures`: whether pictures of the user came before it; `above`: the goals above, from the top; `goal`:
  * the goal; `exists`: what has been made so far and by whom, one line each; `measure`: what the planners wrote about what
  * is a folder and what a file in this job, empty when they wrote nothing.
@@ -74,7 +80,7 @@ export function questionText(spec: {
   return [
     `Above are the user's words${spec.pictures ? ' and their pictures' : ''}.`,
     aboveText(spec.above),
-    `The goal: ${spec.goal}`,
+    `The goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\n${spec.goal}\n</goal>`,
     `What exists so far: ${spec.exists}`,
     ...spec.measure.length === 0 ? [] : [measureText(spec.measure)],
     `${FOLDERS_TEXT} ${QUESTION}`,
