@@ -120,6 +120,24 @@ describe('a goal of several things', () => {
     expect(await run.read('colony/records/handbook.md')).toContain('It was called a folder, and fewer than two things in it were named.')
   }, TIME)
 
+  it('lets size count for a folder right under the top, and for none above or below it', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Handbook: it can be read.'))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Chapters: 'folder', Maps: 'file' }))
+    run.cast.play(/^question: chapters/, madeOf({ North: 'folder', South: 'file' }))
+    run.cast.play(/^question: north/, madeOf({ Streets: 'file', Parks: 'file' }))
+    run.cast.play('handbook', manager(['chapters', 'maps']))
+    run.cast.play('handbook/chapters', manager(['north', 'south']))
+    run.cast.play('handbook/chapters/north', manager(['streets', 'parks']))
+    run.cast.play(/^handbook\/(maps|chapters\/(south|north\/(streets|parks)))$/, maker())
+    await run.begin()
+
+    const size = 'It counts how much of the whole result a thing makes up.'
+    expect(run.told('question: Handbook: it can be read.')[0]).not.toContain(size)
+    expect(run.told('question: chapters: it can be used.')[0]).toContain(size)
+    expect(run.told('question: north: it can be used.')[0]).not.toContain(size)
+  }, TIME)
+
   it('sends a part back with what its hirer misses', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
