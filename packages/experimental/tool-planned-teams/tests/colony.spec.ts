@@ -24,7 +24,7 @@ describe('a goal of one thing', () => {
     expect(question.indexOf(TASK)).toBeGreaterThan(question.indexOf('You do not do this work'))
     expect(question).toContain('There is no goal above this one.\n\nThe goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\nHandbook: it can be read.\n</goal>\n\nWhat exists so far: nothing has been made yet.')
     const [brief = ''] = run.told('handbook')
-    for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your folder is `work/handbook`.']) expect(brief).toContain(text)
+    for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your directory is `work/handbook`.']) expect(brief).toContain(text)
     expect(run.told('planner: look handbook')[0]).toContain('`handbook` handed in its result: The handbook is in book.txt.')
     expect(await run.team('handbook')).toMatchObject({ state: 'done', role: 'worker', hiredBy: 'planner', goal: 'Handbook: it can be read.', result: 'The handbook is in book.txt.' })
     expect(await run.read('colony/TEAMS.md')).toBe('# Teams and workers\n\n- `handbook` (one worker, done): Handbook: it can be read.\n')

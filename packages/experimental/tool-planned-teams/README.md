@@ -33,7 +33,7 @@ Choose this package for a goal that is made of parts which are made of parts aga
 
 ### Hiring and dividing
 
-`hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one thing that the answer above it called a file, or the team is at the deepest level the subagent runtime allows. A worker whose file turns out to hold several things calls `split`, is told what they are, and manages the team from then on; a worker that calls `hire` manages it from its first hire on. Both go on with the model of the managers, where one is set. A manager never becomes a worker.
+`hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a directory of its own. It starts the question first, unless the goal is for one thing that the answer above it called a file, or the team is at the deepest level the subagent runtime allows. A worker whose file turns out to hold several things calls `split`, is told what they are, and manages the team from then on; a worker that calls `hire` manages it from its first hire on. Both go on with the model of the managers, where one is set. A manager never becomes a worker.
 
 Whoever divides work is told the same few sentences: what belongs together goes into one folder, a file that turns out to hold several things becomes a folder, a crowded folder is grouped into folders of its own, and the tree can change at any time. What is a folder and what is a file in a job goes by examples that the first planner writes before it can hire, in `TEAM-OR-WORKER.md`. The package names no kind of job and sets no number of agents. When an answer calls a goal a folder and names fewer than two things in it, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
 
@@ -164,7 +164,7 @@ Prefix-stable for one role. A worker that becomes a manager gets another role te
 
 #### What the model sees
 
-The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is a folder and what is a file in it, the goals above, the teams beside it, its own goal, its parts and the path of its folder. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
+The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is a folder and what is a file in it, the goals above, the teams beside it, its own goal, its parts and the path of its directory. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
 
 #### Token effect
 

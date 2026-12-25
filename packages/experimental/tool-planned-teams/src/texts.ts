@@ -76,7 +76,7 @@ ${FOLDERS_TEXT}
 
 Yours is what all of them need to know. It is in \`${dir}/\`:
 
-- \`${dir}/JOB.md\`, about half a page: what is being made and for whom, what holds for everybody whatever they make, and where files go. Every agent is given it whole. How the work is divided, and where a part goes or how large it is, belongs neither in it nor in a file beside it: a team that has parts made settles that.
+- \`${dir}/JOB.md\`, about half a page: what is being made and for whom, what holds for everybody whatever they make, and where results are saved. Every agent is given it whole. How the work is divided, and where a part goes or how large it is, belongs neither in it nor beside it: a team that has parts made settles that.
 - \`${dir}/${MEASURE_FILE}\`, a few lines: what is a folder and what is a file in this job, by examples from it. Judge by what the user asks for, and where they say who makes what, go by their words. The colony can hold thousands of agents, so do not save on them. Write down only the examples. They are not a list of what to hire for: a team still finds out itself what is in its folder.
 - \`${dir}/roles/manager.md\` and \`${dir}/roles/worker.md\`: words for the managers or the workers of this job, once you know something that makes them better at it.
 - checks, which you add with \`${tools.setCheck}\`: programs that look at every result that is handed in.
@@ -157,7 +157,7 @@ export function briefText(settings: Settings, brief: {
   const { tools, limits, dir } = settings
   const above = brief.above.map(({ parts, ...line }) => `${teamLine(line)}${parts.length === 0 ? '' : `\n  Its parts: ${parts.join('; ')}`}`)
   const working = [
-    `Your folder is \`${brief.folder}\`. Those you hire each get a folder of their own inside it.`,
+    `Your directory is \`${brief.folder}\`. Those you hire each get one of their own inside it.`,
     `When your goal is reached, look at the result itself: run it, open it, hold it beside what the user gave. Then call \`${tools.handIn}\`. Whoever hired you opens it as well and takes it, or says what is missing.`,
     ...brief.hires ? [] : ['You are at the deepest level of teams, so you make it yourself.'],
     ...brief.hires && brief.role === 'worker' ? [`If your file turns out to hold several things, call \`${tools.split}\`: it becomes a folder, you are told what is in it, and you manage it from then on.`] : [],

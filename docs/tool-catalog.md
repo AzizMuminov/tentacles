@@ -2305,7 +2305,7 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 Hire for a folder or a file of the tree: for one thing, or for several that belong together. Say what it has to be when it is finished. What is a folder and what is a file in this job, `colony/TEAM-OR-WORKER.md` says by examples.
 
-Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.
+Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a directory, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.
 
 It works on its own while you go on. You get a message when it hands in, or if it stops.
 
@@ -2360,7 +2360,7 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 Add a check for this job, replace the one of that name, or take one out. A check is a command that looks at a result, and it runs on every result handed in by the teams it is for.
 
-It runs in the working directory and finds the folder of the result in `$RESULT` and the team's name in `$TEAM`. It ends with exit code 0 to let the result through and with 10 to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.
+It runs in the working directory and finds the directory of the result in `$RESULT` and the team's name in `$TEAM`. It ends with exit code 0 to let the result through and with 10 to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.
 
 It is tried first on something it has to refuse, and is added only if it refuses that.
 

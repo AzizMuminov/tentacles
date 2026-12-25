@@ -50,7 +50,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
     name: tools.hire,
     description: [
       `Hire for a folder or a file of the tree: for one thing, or for several that belong together. Say what it has to be when it is finished. What is a folder and what is a file in this job, \`${settings.dir}/${MEASURE_FILE}\` says by examples.`,
-      'Whoever you hire is given the user\'s words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.',
+      'Whoever you hire is given the user\'s words and pictures, the goals above, the rules of this job and a directory, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.',
       'It works on its own while you go on. You get a message when it hands in, or if it stops.',
     ].join('\n\n'),
     parameters: {
@@ -103,7 +103,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
       name: tools.setCheck,
       description: [
         'Add a check for this job, replace the one of that name, or take one out. A check is a command that looks at a result, and it runs on every result handed in by the teams it is for.',
-        `It runs in the working directory and finds the folder of the result in \`$RESULT\` and the team's name in \`$TEAM\`. It ends with exit code 0 to let the result through and with ${REFUSE_CODE} to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.`,
+        `It runs in the working directory and finds the directory of the result in \`$RESULT\` and the team's name in \`$TEAM\`. It ends with exit code 0 to let the result through and with ${REFUSE_CODE} to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.`,
         'It is tried first on something it has to refuse, and is added only if it refuses that.',
       ].join('\n\n'),
       parameters: {
@@ -143,7 +143,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
     name: tools.handIn,
     description: 'Hand your result in when your goal is reached and you have looked at the result yourself. Whoever hired you opens it and takes it, or says what is missing. This ends your turn.',
     parameters: {
-      account: { type: 'string', required: true, description: 'What you made, where in your folder it is, how to open it, and what is not as the goal says.' },
+      account: { type: 'string', required: true, description: 'What you made, where in your directory it is, how to open it, and what is not as the goal says.' },
     },
     output: textOutput,
     execute: ({ account }, exec) => answer(() => {
