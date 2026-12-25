@@ -16,10 +16,21 @@ import { FOLDERS_TEXT } from './texts.ts'
 export const OPENING_TEXT = 'You are asked one question, which stands at the end of this message: what is in the folder of one piece of work? You do not do this work, and you look nothing up: others do that. Answer from what stands here. First comes what the user asked for, then the goal, in the words that were written to the one who reaches it.'
 
 /**
- * What is asked about a goal, after {@link FOLDERS_TEXT}. The last two sentences bound the answer: without them a research
- * question was divided without an end, because every opened folder named more.
+ * What is asked about a goal, after {@link FOLDERS_TEXT}. Three things in it came from answers that went wrong: the whole job
+ * was called a file where it ends in one document (4 of 10 times), so it is asked about as the top folder; a quarter of what
+ * was named were lists, notes and test pictures; and without the last two sentences a research question was divided without
+ * an end, because every opened folder named more.
+ * @param isTop - whether no goal is above this one.
+ * @returns the question.
  */
-export const QUESTION = 'It is a tree of work, not of paths on a disk. The goal is one folder or one file in it. What is in the goal? Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself. Putting them together and checking the whole is not one of them; somebody else does that afterwards. If the goal is a file, say so. Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.'
+export const question = (isTop: boolean): string => [
+  `It is a tree of work, not of paths on a disk${isTop ? ', and the goal is the folder at the top of it.' : '. The goal is one folder or one file in it.'} What is in the goal?`,
+  'Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself.',
+  'Putting them together and checking the whole is not one of them; somebody else does that afterwards.',
+  'Neither are the notes, lists and tests that go with a thing: whoever makes the thing makes them too.',
+  isTop ? 'Only when the whole job is so small that one worker makes all of it alone, call the goal a file.' : 'If the goal is a file, say so.',
+  'Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.',
+].join(' ')
 
 /** Form of the answer. */
 export const ANSWER_SCHEMA: ObjectJsonSchema = {
@@ -83,7 +94,7 @@ export function questionText(spec: {
     `The goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\n${spec.goal}\n</goal>`,
     `What exists so far: ${spec.exists}`,
     ...spec.measure.length === 0 ? [] : [measureText(spec.measure)],
-    `${FOLDERS_TEXT} ${QUESTION}`,
+    `${FOLDERS_TEXT} ${question(spec.above.length === 0)}`,
   ].join('\n\n')
 }
 
