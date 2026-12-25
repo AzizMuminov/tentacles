@@ -74,6 +74,26 @@ describe('a goal of several things', () => {
     expect(run.told('planner: look handbook')[0]).not.toContain('outside this piece')
   }, TIME)
 
+  it('holds teams in teams as deep as the work goes, each in the folder of the one that hired it', async () => {
+    const run = await openRun()
+    const levels = ['country', 'region', 'district', 'town', 'street', 'house']
+    run.cast.play('lead', planner('Country: it can be read.'))
+    for (const [index, name] of levels.entries()) {
+      const path = levels.slice(0, index + 1).join('/')
+      const next = levels[index + 1]
+      run.cast.play(new RegExp(`^question: ${name}: `, 'i'), madeOf({ map: 'one', ...next === undefined ? { story: 'one' } : { [next]: 'several' } }))
+      run.cast.play(path, manager(['map', next ?? 'story']))
+      run.cast.play(`${path}/map`, maker())
+    }
+    const last = `${levels.join('/')}/story`
+    run.cast.play(last, maker())
+    await run.begin()
+
+    expect(await run.team(last)).toMatchObject({ folder: `work/${last}`, role: 'worker', state: 'done', order: [1, 2, 2, 2, 2, 2, 2] })
+    expect(await run.team('country')).toMatchObject({ role: 'manager', state: 'done' })
+    expect(await run.read('colony/TEAMS.md')).toContain(`\n${'  '.repeat(6)}- \`${last}\` (one worker, done)`)
+  }, TIME)
+
   it('is asked about again when one name stands for all of a kind, and is made by one agent when that does not end', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Atlas: it can be read.', 'Handbook: it can be read.'))
@@ -328,6 +348,11 @@ describe('what planners add during the run', () => {
       expect(system).toContain('Whenever you hire, go by `colony/TEAM-OR-WORKER.md`')
     }
     for (const who of ['handbook', 'atlas/maps']) expect(run.told(who)[0]).toContain('# What is worth a team in this job, and what is worth one worker\n\n')
+    // Planners, whoever divides a goal and everybody who hires are told the same about teams in teams.
+    const planners = run.cast.heard.filter(({ who }) => who === 'lead' || who.startsWith('planner: '))
+    expect(planners.map(({ who }) => who)).toContain('planner: look handbook')
+    for (const { system } of [...planners, ...hiring]) expect(system).toContain('Think of teams as folders')
+    for (const { text } of run.cast.heard.filter(({ who }) => who.startsWith('question: '))) expect(text).toContain('Think of teams as folders')
   }, TIME)
 
   it('reaches a team at work and every team after it', async () => {

@@ -35,7 +35,7 @@ Choose this package for a goal that is made of parts which are made of parts aga
 
 `hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one part that the question already gave to one person, or the team is at the deepest level the subagent runtime allows. A worker whose piece turns out to hold several things calls `split`, is told its parts, and manages the team from then on; a manager never becomes a worker.
 
-Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a thing of its own made of several pieces is worth a team, and each piece is worth a worker. It sets no number of agents. When an answer calls a goal several things and gives one name for all of them, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
+Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a team is like a folder that holds workers and teams of its own, as deep as the work goes, and a worker's piece is one that the user would notice if it were poor, with everything small that is in it. The planner writes the examples as such a tree, and a goal with more than about ten things of one kind is divided into groups of them first. The package sets no number of agents. When an answer calls a goal several things and gives one name for all of them, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
 
 ### States and hand-in
 
@@ -150,7 +150,7 @@ Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a che
 
 #### What the model sees
 
-Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that a piece of several separate things is better shared, that they go by the examples in `TEAM-OR-WORKER.md` whenever they hire, and where the state of every team is; managers also that the parts are made by those they hire. The asker has only its answer tool.
+Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that a team holds workers and teams of its own like a folder, that a piece of several separate things is better shared, that they go by the examples in `TEAM-OR-WORKER.md` whenever they hire, and where the state of every team is; managers also that the parts are made by those they hire. The asker has only its answer tool.
 
 #### Token effect
 
