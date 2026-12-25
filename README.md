@@ -4,11 +4,11 @@
 <h1 align="center">Tentacles</h1>
 <p align="center"><b>An LLM orchestrator built on subagents nested up to 10 levels deep.</b><br>Tentacles is built on top of <a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a>, the open-source agent harness developed by DeepSeek AI.</p>
 <p align="center">
-  <img src="https://img.shields.io/badge/status-work_in_progress-orange?style=flat-square" alt="Status: work in progress">
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-4D6BFE?style=flat-square" alt="Built on DeepSeek Harness"></a>
-  <img src="https://img.shields.io/badge/agent_tree-up_to_10_levels-7B4FD6?style=flat-square" alt="Agent tree: up to 10 levels">
-  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript: strict">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/status-work_in_progress-9B5DE5?style=flat-square&labelColor=2A1045" alt="Status: work in progress">
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/built_on-DeepSeek_Harness-9B5DE5?style=flat-square&labelColor=2A1045" alt="Built on DeepSeek Harness"></a>
+  <img src="https://img.shields.io/badge/agent_tree-up_to_10_levels-9B5DE5?style=flat-square&labelColor=2A1045" alt="Agent tree: up to 10 levels">
+  <img src="https://img.shields.io/badge/TypeScript-strict-9B5DE5?style=flat-square&labelColor=2A1045" alt="TypeScript: strict">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-9B5DE5?style=flat-square&labelColor=2A1045" alt="License: MIT"></a>
 </p>
 <p align="center">
   <a href="#what-tentacles-is">What Tentacles is</a> ·
@@ -19,41 +19,39 @@
 
 ## What Tentacles is
 
-Tentacles gives one large job to a tree of language-model agents instead of to a single agent. The agent that receives the job hires: a team for a whole part of the job, or one agent for one piece of it. A team has a manager of its own, and that manager hires in the same way, so the tree grows as deep as the job needs, up to a depth limit that the runs so far set to 10. The name comes from the octopus, which has a central brain and a smaller nerve centre in each arm.
+Tentacles gives one large job to a tree of language-model agents. The tree works like folders on a computer: **a team is a folder, and a worker is a file.** A folder can hold more folders, so teams hire teams, as deep as the job needs. No script decides who is hired or for what; the agents do.
 
-The tree works by three rules:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/tentacles/folder-tree-dark.svg">
+    <img src="docs/assets/tentacles/folder-tree-light.svg" alt="Example of a folder tree held by a pixel-art octopus, the planner. A small town holds a corner house, a street and a garden. The corner house holds windows and a roof, which holds shingles and a chimney. The street holds a road and street lamps. The garden is not opened yet." width="720">
+  </picture>
+  <br><sub>The town is only an example. Nothing in Tentacles is made for one kind of job.</sub>
+</p>
 
-- **Agents hire agents.** A hired agent starts with a fresh conversation whose first message is its task, and nothing of its hirer's conversation reaches it. The hirer goes on working and later reads the agent's report as a message. Each role can be tied to a model of its own, so one model can manage while others build.
-- **Work is judged by an agent that did not do it.** A hired agent hands its work in to a fresh critic. The critic reads the task word for word as the hirer wrote it and judges the result, not the agent's account of it. What it finds wrong returns to the agent that did the work, for a set number of rounds, and the hirer then receives the result together with the verdict.
-- **Models decide, not a script.** No script lays out who is hired, when, or for what. Every rule concerns one hirer and the agents it hired, so the same rules apply to a tree of any size.
+- **Nobody plans the whole tree.** The planner writes down what every agent has to know and hires one team for the whole job. Each folder is opened when its work starts.
+- **A separate agent opens the folder.** It says what is in it and does none of the work itself. A worker that finds several things in its file becomes a manager.
+- **Whoever hired judges the result.** By default, a fresh planner also looks at the top two levels, and planners can add checks that a result has to pass.
+- **The state is in files.** Every team has a JSON file with its goal and state. From outside, you can change a goal, pause or end a team, or hire another one while the agents work.
 
-```mermaid
-flowchart TD
-    job([Job]) --> root[Agent that receives the job]
-    root -- hires a team --> m1[Team manager]
-    root -- hires one agent --> a1[Agent]
-    m1 -- hires --> a2[Agent]
-    m1 -- hires a team --> m2[Team manager]
-    m2 -- hires --> a3[Agent]
-    a2 -. hands in .-> c{{Fresh critic}}
-    c -. what is wrong .-> a2
-    c -. result and verdict .-> m1
-```
+The name comes from the octopus, which has a central brain and a smaller nerve centre in each arm.
 
 ### What this repository adds to DeepSeek Harness
 
 | Part | What it adds |
 |---|---|
-| [`tool-hire`](packages/experimental/tool-hire/README.md) | The `hire`, `hand_in` and `review` tools. A hirer can also give a list of goals, which are reached in order, each by a fresh agent. When configured, a `clone` tool starts a copy of the caller with one task. |
-| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) | Teams that work from a plan folder. `submit_plan` checks the plan and gives each team's goals, in order, to fresh managers; `handover` gives a result, with the maker's own check, to a fresh judge. |
-| [Subagent runtime](packages/subagent/subagent/README.md) | Keeps an agent loaded while agents it started still report to it, so a manager in the middle of the tree receives their reports ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)). |
-| [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) | Web search through OpenRouter, for deployments that reach their models there. |
-| [`DSH_HTTP2=off`](apps/cli/reference/README.md) | A launch setting that gives every concurrent request a connection of its own, for runs in which dozens of agents call one provider at once. |
-| [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.md) | A browser setting that closes an agent's browser after a set time without a browser tool call. |
+| [`tool-planned-teams`](packages/experimental/tool-planned-teams/README.md) | The folder tree described above |
+| [`tool-hire`](packages/experimental/tool-hire/README.md) | Hiring by fixed roles, with a fresh critic for every result, lists of goals, and `clone`, which starts a copy of the calling agent |
+| [Subagent runtime](packages/subagent/subagent/README.md) | Keeps a manager loaded while agents it started still report to it ([rationale](.agents/notes/implemented/architecture/2026-11-29-creators-wait-for-reporting-children.md)) |
+| [`web-search-openrouter`](packages/experimental/web-search-openrouter/README.md) | Web search through OpenRouter |
+| [`DSH_HTTP2=off`](apps/cli/reference/README.md) | A connection for each request, for runs with dozens of agents on one provider |
+| [`idleCloseMs`](packages/experimental/browser-use-playwright-mcp/README.md) | Closes an agent's browser after a set time without use |
 
 ### State
 
-Tentacles is unfinished. The hire tool, the planned teams and the web search are experimental packages that no shipped profile mounts: a run is composed by hand in a `cordis.yml` overlay that lists the roles, their agent presets and models, and the limits. The harness defaults to a depth of 1 and 8 live agents in a tree; the runs so far set `maxDepth: 10` and `maxActiveSubagents: 64`. A profile that starts such a run with one command is not in the repository yet. So far Tentacles has been run on two kinds of job: building a browser game from a short written task, with about 45 agents at work at once, and building a 3D scene in Blender from a photograph. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep.
+Tentacles is work in progress. No shipped profile starts it yet: you set up a run by hand in a `cordis.yml` overlay ([how to configure the teams](packages/experimental/tool-planned-teams/README.md#use-this-package)). The runs so far allowed 10 levels and 64 agents at once; the harness itself defaults to 1 level and 8 agents.
+
+The folder tree has had few runs with real models. Earlier versions built browser games and, from photographs, 3D scenes in Blender. One Blender run used 338 agents over 32 hours, nested up to 3 levels deep.
 
 The rest of this page is the DeepSeek Harness README.
 
