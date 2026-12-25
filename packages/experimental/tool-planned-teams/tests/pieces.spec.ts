@@ -23,7 +23,7 @@ const folder = async (): Promise<string> => {
 }
 afterEach(async () => { for (const made of folders.splice(0)) await rm(made, { recursive: true, force: true }) })
 
-const part = (name: string): Part => ({ name, finished: '', people: 'one' })
+const part = (name: string): Part => ({ name, finished: '', kind: 'file' })
 
 describe('the name of a team', () => {
   it('is the short name before the colon, plain, free and no other agent\'s', () => {
@@ -41,6 +41,13 @@ describe('the name of a team', () => {
     expect(partsMeant('Roof and windows: both.', parts, 'house')).toEqual(['Roof'])
     expect(partsMeant('All windows and the front porch: white.', parts, 'house')).toEqual(['Front porch', 'Windows'])
     expect(partsMeant('Garden: green.', parts, 'house')).toEqual([])
+    const stone = [part('Materials'), part('Stone, pale'), part('Window glass'), part('Roof')]
+    expect(partsMeant('Materials [Stone, pale; Window glass]: all of them.', stone, 'house')).toEqual(['Materials', 'Stone, pale', 'Window glass'])
+    expect(partsMeant('Materials (stone, pale; window glass): all of them.', stone, 'house')).toEqual(['Materials', 'Stone, pale', 'Window glass'])
+    expect(partsMeant('Materials (without the roof): all of them.', stone, 'house')).toEqual(['Materials'])
+    const ground = [part('Mid-ground blocks'), part('Foreground blocks')]
+    expect(partsMeant('midground: Mid-ground blocks one to nine.', ground, 'skyline')).toEqual(['Mid-ground blocks'])
+    expect(partsMeant('blocks: all.', ground, 'skyline')).toEqual(['Mid-ground blocks', 'Foreground blocks'])
   })
 
   it('finds the part a goal is about that is put in other words or begins with the hirer\'s own name', () => {
@@ -59,9 +66,11 @@ describe('the name of a team', () => {
 
 describe('the answer to what a goal is made of', () => {
   it('is several things only with two different parts', () => {
-    const answer = (names: string[], one = false): unknown => ({ one_thing: one, parts: names.map(part), together: 'They fit.' })
+    const answer = (names: string[], one = false): unknown => ({ is_file: one, parts: names.map(part), together: 'They fit.' })
     expect(readAnswer(answer(['Roof', ' roof ', 'Walls']))).toEqual({ parts: [part('Roof'), part('Walls')], together: 'They fit.' })
-    for (const value of [answer(['Roof', 'roof']), answer(['Roof', 'Walls'], true), answer([])]) expect(readAnswer(value)).toEqual({ parts: [], together: '' })
+    expect(readAnswer(answer(['Roof', 'Walls'], true))).toEqual({ parts: [], together: '' })
+    // One name for all of a kind says that there are several things and leaves out which.
+    for (const value of [answer(['Roof', 'roof']), answer(['Each house']), answer([])]) expect(readAnswer(value)).toBeUndefined()
     expect(readAnswer(undefined)).toBeUndefined()
   })
 })

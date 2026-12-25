@@ -39,11 +39,11 @@ export interface Part {
   readonly name: string
   /** What the part has to be when it is finished. */
   readonly finished: string
-  /** Whether one person makes it, or it needs several people again. */
-  readonly people: 'one' | 'several'
+  /** A file, made by one worker, or a folder, made by a team. */
+  readonly kind: 'file' | 'folder'
 }
 
-/** What a goal is made of. An answer without parts says that it is one thing. */
+/** What a goal is made of. An answer without parts says that it is a file. */
 export interface Answer {
   readonly parts: readonly Part[]
   /** What has to be true of the whole once the parts are in; empty for one thing. */
@@ -104,7 +104,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 const isMaybeText = (value: unknown): boolean => value === undefined || isText(value)
 
 function isPart(value: unknown): value is Part {
-  return isRecord(value) && isText(value['name']) && isText(value['finished']) && (value['people'] === 'one' || value['people'] === 'several')
+  return isRecord(value) && isText(value['name']) && isText(value['finished']) && (value['kind'] === 'file' || value['kind'] === 'folder')
 }
 
 function isAnswer(value: unknown): value is Answer {

@@ -67,11 +67,11 @@ export async function* restUntil(told: RegExp): AsyncGenerator<Act, string, stri
   throw new Error(`the agent was never told ${String(told)}`)
 }
 
-/** Answers the question what a goal is made of: with parts, each made by one person or by several. */
-export function madeOf(parts: Record<string, 'one' | 'several'>, together = 'The parts fit each other.'): Part {
+/** Answers the question what a goal is made of: with what is in it, each a file or a folder. */
+export function madeOf(parts: Record<string, 'file' | 'folder'>, together = 'The parts fit each other.'): Part {
   return async function* () {
-    const named: Answer['parts'] = Object.entries(parts).map(([name, people]) => ({ name, finished: `The ${name} can be used.`, people }))
-    yield call('structured_output', { one_thing: named.length === 0, parts: named, together: named.length === 0 ? '' : together })
+    const named: Answer['parts'] = Object.entries(parts).map(([name, kind]) => ({ name, finished: `The ${name} can be used.`, kind }))
+    yield call('structured_output', { is_file: named.length === 0, parts: named, together: named.length === 0 ? '' : together })
   }
 }
 
@@ -107,10 +107,10 @@ export const content: Part = async function* (first) {
   if (team !== undefined) yield call('judge', { team, found: 'It is what the user asked for.' })
 }
 
-/** The first planner: writes what everybody has to know and what is worth a team, and hires for each goal. */
+/** The first planner: writes what everybody has to know and what is a folder, and hires for each goal. */
 export const planner = (...goals: string[]): Part => async function* () {
   yield call('write', { path: 'colony/JOB.md', text: 'Everything is written in plain words.' })
-  yield call('write', { path: 'colony/TEAM-OR-WORKER.md', text: 'A chapter is one worker\'s, and a book is worth a team.' })
+  yield call('write', { path: 'colony/TEAM-OR-WORKER.md', text: 'A chapter is a file, and a book is a folder.' })
   for (const goal of goals) yield call('hire', { goal })
 }
 

@@ -2309,9 +2309,9 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ### `hire`
 
-为工作的一部分雇用：值得一个团队的事物，或值得一个 worker 的部分。以 `colony/TEAM-OR-WORKER.md` 中的例子为准。说明它完成时必须是什么样子。
+为树中的一个文件夹或一个文件雇用：针对一件事物，或属于一起的几件事物。说明它完成时必须是什么样子。这项工作中什么是文件夹、什么是文件，`colony/TEAM-OR-WORKER.md` 用例子说明。
 
-你雇用的 agent 会得到用户的原话和图片、上层目标、这项工作的规则和一个文件夹，但得不到你的对话内容。值得一个团队的事物会得到一个管理者，由它为各个部分雇用；这项工作开始时，由另一个 agent 按同样的例子确定这一点。
+你雇用的 agent 会得到用户的原话和图片、上层目标、这项工作的规则和一个目录，但得不到你的对话内容。文件由一个 worker 制作。文件夹会得到一个管理者，由它为其中的内容雇用；这项工作开始时，由另一个 agent 说明其中有什么。
 
 它独立工作，你可以继续做自己的事。它交付或停下时，你会收到消息。
 
@@ -2321,7 +2321,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
   "properties": {
     "goal": {
       "type": "string",
-      "description": "A short name for the piece, then a colon, then what it has to be when it is finished."
+      "description": "The name of the thing, or a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished."
     }
   },
   "required": [
@@ -2366,7 +2366,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 为这项工作添加一项检查，替换同名的检查，或者去掉一项检查。检查是一条查看成果的命令，会对它所针对的团队交付的每份成果运行。
 
-它在工作目录中运行，从 `$RESULT` 得到成果的文件夹，从 `$TEAM` 得到团队的名称。以退出码 0 结束表示放行成果，以 10 结束表示拒绝成果；团队会得知它输出的内容。其他任何退出码都表示检查自身失败，成果不经它继续。
+它在工作目录中运行，从 `$RESULT` 得到成果的目录，从 `$TEAM` 得到团队的名称。以退出码 0 结束表示放行成果，以 10 结束表示拒绝成果；团队会得知它输出的内容。其他任何退出码都表示检查自身失败，成果不经它继续。
 
 它会先在某个必须拒绝的东西上试用，只有拒绝了它才会被添加。
 
@@ -2849,7 +2849,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 
 ### `list_agents`
 
-列出整棵 subagent 树：根代理和所有可达的可继续后代，包括调用方自身。共享容量报告 running/limit；容量受限时不要再创建代理。行包含名称、描述和状态。后代的名称是其相对根的路径，例如 reviewer/checker。可以向树中任意其他代理发送消息。running 表示正在工作；inactive 表示当前没有轮次在执行，不表示任务完成、成功或失败。corrupt、unsupported 或 unavailable 表示该行自身的后代目录无法读取，该行本身仍是可发送消息的成员。自身仍在线时，直属子代理结束会收到通知，无需反复查询其状态。使用 send_message 继续对话。
+列出整棵 subagent 树：根代理和所有可达的可继续后代，包括调用方自身。共享容量报告 running/limit。行包含名称、描述和状态。后代的名称是其相对根的路径，例如 reviewer/checker。可以向树中任意其他代理发送消息。running 表示正在工作；inactive 表示当前没有轮次在执行，不表示任务完成、成功或失败。corrupt、unsupported 或 unavailable 表示该行自身的后代目录无法读取，该行本身仍是可发送消息的成员。自身仍在线时，直属子代理结束会收到通知，无需反复查询其状态。使用 send_message 继续对话。
 
 ```json
 {

@@ -2303,9 +2303,9 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 ### `hire`
 
-Hire for a piece of the work: a thing that is worth a team, or a piece that is worth one worker. Go by the examples in `colony/TEAM-OR-WORKER.md`. Say what it has to be when it is finished.
+Hire for a folder or a file of the tree: for one thing, or for several that belong together. Say what it has to be when it is finished. What is a folder and what is a file in this job, `colony/TEAM-OR-WORKER.md` says by examples.
 
-Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. What is worth a team gets a manager who hires for its pieces; a separate agent settles that by the same examples when the work on it starts.
+Whoever you hire is given the user's words and pictures, the goals above, the rules of this job and a directory, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.
 
 It works on its own while you go on. You get a message when it hands in, or if it stops.
 
@@ -2315,7 +2315,7 @@ It works on its own while you go on. You get a message when it hands in, or if i
   "properties": {
     "goal": {
       "type": "string",
-      "description": "A short name for the piece, then a colon, then what it has to be when it is finished."
+      "description": "The name of the thing, or a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished."
     }
   },
   "required": [
@@ -2360,7 +2360,7 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 Add a check for this job, replace the one of that name, or take one out. A check is a command that looks at a result, and it runs on every result handed in by the teams it is for.
 
-It runs in the working directory and finds the folder of the result in `$RESULT` and the team's name in `$TEAM`. It ends with exit code 0 to let the result through and with 10 to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.
+It runs in the working directory and finds the directory of the result in `$RESULT` and the team's name in `$TEAM`. It ends with exit code 0 to let the result through and with 10 to refuse it; the team is told what it printed. Any other exit code means that the check failed itself, and the result goes on without it.
 
 It is tried first on something it has to refuse, and is added only if it refuses that.
 
@@ -2843,7 +2843,7 @@ Source: [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/sub
 
 ### `list_agents`
 
-List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Shared capacity reports running/limit; do not spawn more agents when capacity is limited. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation.
+List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Shared capacity reports running/limit. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation.
 
 ```json
 {

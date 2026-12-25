@@ -14,6 +14,8 @@ export const PLANNER = 'planner'
 const NAME_CHARS = 32
 /** The most words of a goal that become a name. */
 const NAME_WORDS = 4
+/** The fewest letters that tell a part when its words are written as one. */
+const JOINED_CHARS = 6
 /** Words a goal can begin with that say nothing about the thing. */
 const FILLER = new Set([
   'build', 'make', 'create', 'design', 'write', 'draw', 'model', 'produce', 'prepare', 'develop',
@@ -27,6 +29,16 @@ function wordsOf(text: string): string[] {
 /** What stands before the first colon, full stop or line break: what a goal calls its thing. */
 function headOf(goal: string): string {
   return goal.trim().split(/[:.\n]/, 1)[0] ?? ''
+}
+
+/**
+ * The parts a goal lists in brackets before its first colon: "Materials [stone, glass]: …" is for all three. Round brackets
+ * often only say more about the thing, so one part named in them does not count.
+ */
+function inBrackets(goal: string, parts: readonly { readonly name: string; readonly words: readonly string[] }[]): string[] {
+  const [, bracket = '', list = ''] = /^[^:\n[(]*([[(])([^\])]*)/.exec(goal.trim()) ?? []
+  const listed = parts.filter(part => holds(wordsOf(list), part.words)).map(part => part.name)
+  return bracket === '[' || listed.length > 1 ? listed : []
 }
 
 function withoutFiller(words: readonly string[]): readonly string[] {
@@ -48,10 +60,10 @@ function telling(text: string): Set<string> {
 }
 
 /**
- * Which of the named parts a hire is for: the part its goal begins with, or else every part named before the first
- * colon, full stop or line break. A goal in other words is for the part that shares the most words with what stands
- * there without the hirer's own name, then with the first sentence; the first sentence alone counts when nothing but
- * the hirer's own name stands there.
+ * Which of the named parts a hire is for: the part its goal begins with and those it lists in brackets, or else every part
+ * named before the first colon, full stop or line break, or the one part whose words stand there written as one. A goal in
+ * other words is for the part that shares the most words with what stands there without the hirer's own name, then with the
+ * first sentence; the first sentence alone counts when nothing but the hirer's own name stands there.
  * @param goal - the goal of the hire.
  * @param parts - the parts the hirer's goal is made of.
  * @param hirer - the hirer's own name; hirers begin goals with it.
@@ -61,10 +73,14 @@ export function partsMeant(goal: string, parts: readonly Part[], hirer: string):
   const words = withoutFiller(wordsOf(goal))
   const own = parts.map(part => ({ name: part.name, words: withoutFiller(wordsOf(part.name)) }))
   const first = own.filter(part => begins(words, part.words)).sort((a, b) => b.words.length - a.words.length).at(0)
-  if (first !== undefined) return [first.name]
+  if (first !== undefined) return [...new Set([first.name, ...inBrackets(goal, own)])]
   const head = wordsOf(headOf(goal))
   const named = own.filter(part => holds(head, part.words)).map(part => part.name)
   if (named.length > 0) return named
+  // "Midground" is the part "Mid-ground blocks", written as one word.
+  const joined = withoutFiller(head).join('')
+  const joinedParts = own.filter(part => joined.length >= JOINED_CHARS && part.words.join('').startsWith(joined))
+  if (joinedParts.length === 1) return joinedParts.map(part => part.name)
   const hirerWords = telling(hirer)
   const title = [...telling(headOf(goal))].filter(word => !hirerWords.has(word))
   const opening = [...telling(goal.trim().split(/\.\s|\n/, 1)[0] ?? '')]

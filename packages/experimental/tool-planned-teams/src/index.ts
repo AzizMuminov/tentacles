@@ -2,7 +2,7 @@
  * Teams that hire teams.
  *
  * The agent nobody hired is the first planner. It writes what everybody has to know and hires the first team. Before a
- * team starts, a fresh agent is asked what several people would each make of its goal. A goal of one thing is made by
+ * team starts, a fresh agent is asked what is in it, as in a folder. A file is made by
  * one agent; for a goal of several things a manager hires, and each of those teams begins with the same question.
  *
  * Every team has a JSON file with its goal and its state: planning, working, judging or done. The program alone writes
@@ -121,6 +121,7 @@ export function apply(ctx: Context, config: Config): void {
     const team = colony?.teamOf(agent.id)
     let persona: () => string
     let tools: ToolDefinition[] = []
+    let isAsker = false
     if (isFirst(agent) || colony?.seatOf(agent.id) !== undefined) {
       persona = () => plannerText(settings)
       // The first agent of a continued run takes no step, so it needs no tool.
@@ -130,6 +131,7 @@ export function apply(ctx: Context, config: Config): void {
       persona = () => team.role === 'manager' ? `${everyoneText(settings)}\n\n${MANAGER_TEXT}` : everyoneText(settings)
       tools = createTools(settings, running, team)
     } else if (colony?.isAsker(agent.id) === true) {
+      isAsker = true
       persona = () => ASKER_TEXT
       // It answers from what it is given; the tool for its answer is its own and stays.
       agent.ctx.tools.restrict({ allow: [] })
@@ -142,7 +144,9 @@ export function apply(ctx: Context, config: Config): void {
       name: PERSONA_PREFIX_SECTION,
       order: scope.ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'),
       text: persona,
+      complete: isAsker,
     })
+    if (isAsker) scope.ctx.systemPrompt.suppressRuntimeContext()
     for (const tool of tools) scope.ctx.tools.register(tool)
     agent.ctx.effect(() => async () => { await scope.dispose() }, `${name}.agent`)
   })

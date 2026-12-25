@@ -34,7 +34,7 @@ import { createLanes } from './lanes.ts'
 import { nameFrom, partsMeant, PLANNER } from './names.ts'
 import { createOutages } from './outage.ts'
 import { byBranch, createPlaces, createTurns } from './places.ts'
-import { ANSWER_SCHEMA, questionText, readAnswer } from './question.ts'
+import { ANSWER_SCHEMA, OPENING_TEXT, questionText, readAnswer } from './question.ts'
 import { PLUGIN } from './settings.ts'
 import type { RoleSpec, Settings } from './settings.ts'
 import { canGo } from './state.ts'
@@ -314,7 +314,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     if (team.ended !== undefined) throw new PlannedTeamsError(`The work on \`${team.name}\` was ended: ${team.ended}`, 'TEAM_OVER')
     if (team.state === 'done') throw new PlannedTeamsError(`\`${team.name}\` is done: its result was taken.`, 'TEAM_OVER')
     if (team.lies !== undefined) throw new PlannedTeamsError(`\`${team.name}\` has handed in. End your turn: you get a message if something is missing.`, 'TEAM_OVER')
-    if (asking.has(team)) throw new PlannedTeamsError('It is being asked what your goal is made of. End your turn: the answer comes as a message.', 'TEAM_OVER')
+    if (asking.has(team)) throw new PlannedTeamsError('It is being asked what is in your goal. End your turn: the answer comes as a message.', 'TEAM_OVER')
   }
 
   const refreshRules = async (): Promise<void> => {
@@ -415,7 +415,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
               exists: existsText(team),
               measure: bound(rules.measure, limits.jobChars),
             })
-            return [{ type: 'text', text: task }, ...images, { type: 'text', text }]
+            return [{ type: 'text', text: OPENING_TEXT }, { type: 'text', text: task }, ...images, { type: 'text', text }]
           },
           schema: ANSWER_SCHEMA,
           back: false,
@@ -428,22 +428,22 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         if (team.goal !== goal) continue
         const answer = readAnswer(result.structured)
         if (answer !== undefined) return answer
-        why = result.diagnostic ?? `it ended with ${result.stopReason}`
+        why = result.structured === undefined ? result.diagnostic ?? `it ended with ${result.stopReason}` : 'It was called a folder, and fewer than two things in it were named.'
       } catch (error: unknown) {
         if (life.aborted) throw error
         why = messageOf(error)
       }
       times += 1
     }
-    files.record(team.name, 'The question what it is made of was not answered', why)
+    files.record(team.name, 'The question what is in it was not answered', why)
     return ONE_THING
   }
 
-  /** Whether it is asked what a team's goal is made of before it starts: not for a part that one person makes. */
+  /** Whether it is asked what a team's goal is made of before it starts: not for a file, which one worker makes. */
   const isToAsk = (team: Team): boolean => {
     if (team.order.length >= deepest) return false
     const [first, ...others] = team.makes
-    return others.length > 0 || team.hirer?.answer?.parts.find(part => part.name === first)?.people !== 'one'
+    return others.length > 0 || team.hirer?.answer?.parts.find(part => part.name === first)?.kind !== 'file'
   }
 
   /** What a team is to reach while the work on its goal goes on. */
@@ -472,7 +472,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
   const takeAnswer = (team: Team, answer: Answer): void => {
     team.answer = answer
     const names = answer.parts.map(part => part.name)
-    files.record(team.name, 'What it is made of', names.length === 0 ? 'One thing.' : `${answer.parts.map(part => `- ${part.name} (${part.people}): ${part.finished}`).join('\n')}\n\n${answer.together}`)
+    files.record(team.name, 'What is in it', names.length === 0 ? 'It is a file.' : `${answer.parts.map(part => `- ${part.name} (${part.kind}): ${part.finished}`).join('\n')}\n\n${answer.together}`)
     if (names.length === 0) {
       save(team)
       return
@@ -811,6 +811,13 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     return nudgeText(settings, leftNames(left))
   }
 
+  /** Give an agent that began as a worker the model of the managers, from its next request on. */
+  const manageOnRoute = async (team: Team): Promise<void> => {
+    const { route } = settings.manager
+    if (route === undefined || team.id === undefined) return
+    await ctx.subagents.selectModel(team.id, route, authority, life).catch((error: unknown) => { warn(`${team.name} manages with the model of a worker`, error) })
+  }
+
   const hire = async (by: Team | 'planner' | undefined, goal: string): Promise<string> => {
     const hirer = by === 'planner' ? undefined : by
     if (hirer === undefined) {
@@ -837,6 +844,12 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     })
     hires.push(team)
     teams.push(team)
+    if (hirer?.role === 'worker') {
+      // Its file is a folder now, and it manages from here on, with the model of the managers.
+      hirer.role = 'manager'
+      files.record(hirer.name, 'Became a folder', `It hired for \`${ownName(team)}\`.`)
+      void manageOnRoute(hirer)
+    }
     files.record(team.name, `Hired by ${hirerOf(team)}`, team.goal)
     save(team)
     if (hirer !== undefined) {
@@ -845,7 +858,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     }
     const asks = isToAsk(team)
     launch(team, asks)
-    return hiredText({ team: team.name, parts: makes, asked: asks, unknown: makes.length === 0 ? open : [] })
+    return hiredText(settings, { team: team.name, parts: makes, asked: asks, unknown: makes.length === 0 ? open : [] })
   }
 
   const changeGoal = (team: Team, by: By, goal: string): void => {
@@ -942,13 +955,10 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         asking.delete(team)
         if (isOver(team)) return
         takeAnswer(team, answer)
-        const { route } = settings.manager
-        if (wasWorker && team.role === 'manager' && route !== undefined && team.id !== undefined) {
-          await ctx.subagents.selectModel(team.id, route, authority, life).catch((error: unknown) => { warn(`${team.name} manages with the model of a worker`, error) })
-        }
+        if (wasWorker && team.role === 'manager') await manageOnRoute(team)
         tell(team, splitText(settings, partLines(team), answer.together))
       })().catch((error: unknown) => { warn(`it could not be asked what ${team.name} is made of`, error) })
-      return 'It is asked what your goal is made of. The answer comes as a message.'
+      return 'It is asked what is in your goal. The answer comes as a message.'
     },
 
     handIn(team, account) {

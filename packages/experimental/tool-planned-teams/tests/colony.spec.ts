@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { ASKER_TEXT } from '../src/texts.ts'
 import {
   call, content, handingInWhenDone, madeOf, maker, manager, openRun, planner, restUntil, say, takeDown, TASK, TIME, until, workUntil,
 } from './colony-fixture.ts'
@@ -15,10 +16,15 @@ describe('a goal of one thing', () => {
 
     const [question = ''] = run.told('question: Handbook: it can be read.')
     expect(question).toContain(`${TASK}\nAbove are the user's words.`)
-    expect(run.cast.heard.find(({ who }) => who.startsWith('question'))?.tools).toEqual(['structured_output'])
-    expect(question).toContain('There is no goal above this one.\n\nThe goal: Handbook: it can be read.\n\nWhat exists so far: nothing has been made yet.')
+    const asked = run.cast.heard.find(({ who }) => who.startsWith('question'))
+    expect(asked?.tools).toEqual(['structured_output'])
+    // Nothing about tools it has not.
+    expect(asked?.system).toBe(ASKER_TEXT)
+    // It reads that the work is not its own before it reads the work.
+    expect(question.indexOf(TASK)).toBeGreaterThan(question.indexOf('You do not do this work'))
+    expect(question).toContain('There is no goal above this one.\n\nThe goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\nHandbook: it can be read.\n</goal>\n\nWhat exists so far: nothing has been made yet.')
     const [brief = ''] = run.told('handbook')
-    for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your folder is `work/handbook`.']) expect(brief).toContain(text)
+    for (const text of [TASK, 'Everything is written in plain words.', 'You are `handbook`, hired by the planner.', 'Your directory is `work/handbook`.']) expect(brief).toContain(text)
     expect(run.told('planner: look handbook')[0]).toContain('`handbook` handed in its result: The handbook is in book.txt.')
     expect(await run.team('handbook')).toMatchObject({ state: 'done', role: 'worker', hiredBy: 'planner', goal: 'Handbook: it can be read.', result: 'The handbook is in book.txt.' })
     expect(await run.read('colony/TEAMS.md')).toBe('# Teams and workers\n\n- `handbook` (one worker, done): Handbook: it can be read.\n')
@@ -48,8 +54,8 @@ describe('a goal of several things', () => {
   it('gets a manager who hires teams that hire teams, and who cannot hand in while a part has nobody', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Chapters: 'several' }, 'The chapters name the maps.'))
-    run.cast.play(/^question: chapters/, madeOf({ North: 'one', South: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Chapters: 'folder' }, 'The chapters name the maps.'))
+    run.cast.play(/^question: chapters/, madeOf({ North: 'file', South: 'file' }))
     let refused = ''
     run.cast.play('handbook', async function* (first) {
       refused = yield call('hand_in', { account: 'Done.' })
@@ -59,11 +65,11 @@ describe('a goal of several things', () => {
     run.cast.play(/^handbook\/(maps|chapters\/(north|south))$/, maker())
     await run.begin()
 
-    expect(refused).toBe('Not handed in: nobody was hired for Maps; Chapters. Call `hire` for each. If your goal is no longer made of these, call `split` to have it asked again.')
-    expect(run.told('handbook')[0]).toContain('- Maps (one person): The Maps can be used.\n- Chapters (several people): The Chapters can be used.')
-    // A part that one person makes starts without the question.
+    expect(refused).toBe('Not handed in: nobody was hired for Maps; Chapters. Call `hire` for them. If your folder no longer holds these, call `split` to have it asked again.')
+    expect(run.told('handbook')[0]).toContain('- Maps (a file): The Maps can be used.\n- Chapters (a folder): The Chapters can be used.')
+    // A file starts without the question.
     expect(run.cast.heard.filter(({ who }) => who.startsWith('question: ')).map(({ who }) => who)).toEqual(['question: Handbook: it can be read.', 'question: chapters: it can be used.'])
-    expect(run.told('question: chapters: it can be used.')[0]).toContain('The goals above this one, from the top:\n- Handbook: it can be read.\n  Its parts, each with somebody of its own: Maps; Chapters')
+    expect(run.told('question: chapters: it can be used.')[0]).toContain('The goals above this one, from the top:\n- Handbook: it can be read.\n  In it, each with somebody of its own: Maps; Chapters')
     for (const team of ['handbook', 'handbook/maps', 'handbook/chapters', 'handbook/chapters/north', 'handbook/chapters/south']) expect((await run.team(team)).state).toBe('done')
     expect(await run.team('handbook/chapters/south')).toMatchObject({ folder: 'work/handbook/chapters/south', hiredBy: 'handbook/chapters', makes: ['South'], order: [1, 2, 2] })
     // Planners look at the first two levels, and only the hirer at what is below.
@@ -74,10 +80,26 @@ describe('a goal of several things', () => {
     expect(run.told('planner: look handbook')[0]).not.toContain('outside this piece')
   }, TIME)
 
+  it('is asked about again when one name stands for all of a kind, and is made by one agent when that does not end', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Atlas: it can be read.', 'Handbook: it can be read.'))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ 'Every map': 'folder' }))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ North: 'file', South: 'file' }))
+    run.cast.play(/^question: Handbook/, madeOf({ 'Every chapter': 'file' }))
+    run.cast.play('atlas', manager(['north', 'south']))
+    run.cast.play(/^(atlas\/(north|south)|handbook)$/, maker())
+    await run.begin()
+
+    expect(await run.team('atlas')).toMatchObject({ role: 'manager', parts: ['North', 'South'], state: 'done' })
+    expect(run.told('question: Handbook: it can be read.')).toHaveLength(3)
+    expect(await run.team('handbook')).toMatchObject({ role: 'worker', state: 'done' })
+    expect(await run.read('colony/records/handbook.md')).toContain('It was called a folder, and fewer than two things in it were named.')
+  }, TIME)
+
   it('sends a part back with what its hirer misses', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play(/^question/, madeOf({ Maps: 'one', Index: 'one' }))
+    run.cast.play(/^question/, madeOf({ Maps: 'file', Index: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Index: every street.' })
@@ -109,7 +131,7 @@ describe('a goal of several things', () => {
     let isEarly = false
     let heard = ''
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play(/^question/, madeOf({ Maps: 'one' }))
+    run.cast.play(/^question/, madeOf({ Maps: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       isEarly = true
@@ -133,8 +155,8 @@ describe('a goal of several things', () => {
   it('finishes with two places for live agents, one branch after the other', async () => {
     const run = await openRun({ plannerLooks: 1 }, { places: 2 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ North: 'several', South: 'several' }))
-    run.cast.play(/^question/, madeOf({ Text: 'one', Map: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ North: 'folder', South: 'folder' }))
+    run.cast.play(/^question/, madeOf({ Text: 'file', Map: 'file' }))
     run.cast.play('handbook', manager(['north', 'south']))
     run.cast.play(/^handbook\/(north|south)$/, manager(['text', 'map']))
     run.cast.play(/\/(text|map)$/, maker())
@@ -150,7 +172,7 @@ describe('an agent whose piece is bigger than it looked', () => {
     const run = await openRun({ manager: { agentPreset: 'manager', provider: 'mock', model: 'mock-manager' } })
     run.cast.play('lead', planner('Handbook: it can be read.'))
     run.cast.play('question: Handbook: it can be read.', madeOf({}))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Text: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', async function* (first) {
       const heard = yield call('split')
       expect(heard).toContain('You manage this team. The goal is yours')
@@ -163,6 +185,21 @@ describe('an agent whose piece is bigger than it looked', () => {
     expect(await run.team('handbook')).toMatchObject({ role: 'manager', parts: ['Maps', 'Text'], state: 'done' })
     const asked = run.cast.heard.filter(({ who }) => who === 'handbook').map(({ system, model }) => ({ manages: system.includes('You manage this team.'), model }))
     expect([asked[0], asked.at(-1)]).toEqual([{ manages: false, model: 'mock' }, { manages: true, model: 'mock-manager' }])
+  }, TIME)
+
+  it('manages from its first hire on, with the model of a manager, without having the question asked again', async () => {
+    const run = await openRun({ manager: { agentPreset: 'manager', provider: 'mock', model: 'mock-manager' } })
+    run.cast.play('lead', planner('Handbook: it can be read.'))
+    run.cast.play('question: Handbook: it can be read.', madeOf({}))
+    run.cast.play(/^question: Maps/, madeOf({}))
+    run.cast.play('handbook', manager(['maps']))
+    run.cast.play('handbook/maps', maker())
+    await run.begin()
+
+    expect(await run.team('handbook')).toMatchObject({ role: 'manager', state: 'done' })
+    expect(await run.read('colony/records/handbook.md')).toContain('Became a folder')
+    const models = run.cast.heard.filter(({ who }) => who === 'handbook').map(({ model }) => model)
+    expect([models[0], models.at(-1)]).toEqual(['mock', 'mock-manager'])
   }, TIME)
 
   it('cannot hire on the deepest level', async () => {
@@ -198,7 +235,7 @@ describe('an agent that ends its turn with its goal open', () => {
   it('is reported to the manager who hired it, who can hire again', async () => {
     const run = await openRun({ plannerLooks: 1, idleNudges: 0 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Text: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Text: all of it.' })
@@ -256,7 +293,7 @@ describe('a result nobody judges', () => {
 })
 
 describe('the first planner', () => {
-  it('cannot hire before it wrote what everybody has to know and what is worth a team', async () => {
+  it('cannot hire before it wrote what everybody has to know and what is a folder in this job', async () => {
     const run = await openRun()
     const refused: string[] = []
     run.cast.play('lead', async function* (first) {
@@ -290,10 +327,10 @@ describe('what planners add during the run', () => {
   it('measures every goal that is divided, as it was written last', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.', 'Atlas: it can be read.'))
-    run.cast.play('question: Atlas: it can be read.', madeOf({ Maps: 'one', Towns: 'several' }))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ Maps: 'file', Towns: 'folder' }))
     run.cast.play('handbook', maker())
     run.cast.play('planner: look handbook', async function* (first) {
-      expect(first).toContain('# `colony/TEAM-OR-WORKER.md` as it stands\n\nA chapter is one worker\'s, and a book is worth a team.')
+      expect(first).toContain('# `colony/TEAM-OR-WORKER.md` as it stands\n\nA chapter is a file, and a book is a folder.')
       yield call('write', { path: 'colony/TEAM-OR-WORKER.md', text: 'Two chapters are one worker\'s.' })
       yield* content(first)
     })
@@ -303,15 +340,15 @@ describe('what planners add during the run', () => {
     })
     run.cast.play(/^atlas\//, maker())
     await run.begin()
-    expect(run.told('question: Handbook: it can be read.')[0]).toContain('A chapter is one worker\'s, and a book is worth a team.')
+    expect(run.told('question: Handbook: it can be read.')[0]).toContain('A chapter is a file, and a book is a folder.')
     expect(run.told('question: towns: it can be used.')[0]).toContain('Two chapters are one worker\'s.')
     const hiring = run.cast.heard.filter(({ tools }) => tools.includes('hand_in'))
     expect(new Set(hiring.map(({ who }) => who))).toEqual(new Set(['handbook', 'atlas', 'atlas/maps', 'atlas/towns']))
     for (const { system, tools } of hiring) {
       expect(tools).toContain('hire')
-      expect(system).toContain('Whenever you hire, go by `colony/TEAM-OR-WORKER.md`')
+      expect(system).toContain('What is a folder and what is a file in this job, `colony/TEAM-OR-WORKER.md` says by examples.')
     }
-    for (const who of ['handbook', 'atlas/maps']) expect(run.told(who)[0]).toContain('# What is worth a team in this job, and what is worth one worker\n\n')
+    for (const who of ['handbook', 'atlas/maps']) expect(run.told(who)[0]).toContain('# What is a folder and what is a file in this job\n\n')
   }, TIME)
 
   it('reaches a team at work and every team after it', async () => {
@@ -384,7 +421,7 @@ describe('a standstill', () => {
   it('counts whoever leaves a result unjudged as stopped when everybody else waits for that', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Chapters: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Chapters: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Chapters: all of them.' })
@@ -405,7 +442,7 @@ describe('a standstill', () => {
   it('lets go on what an agent put on hold and forgot, but not what the user did', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('change_team', { team: 'maps', paused: true })
@@ -474,7 +511,7 @@ describe('from outside', () => {
   it('the user hires a team of their own, and one under a manager who did not think of it', async () => {
     const run = await openRun()
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Text: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', async function* () {
       yield* workUntil(/index` has handed in/)
       yield call('judge', { team: 'index', found: 'It lists every page.' })
@@ -499,7 +536,7 @@ describe('from outside', () => {
   it('a changed goal opens a team again that was done, and those above it', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'one', Text: 'one' }))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', async function* () {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Text: all of it.' })
@@ -534,7 +571,7 @@ describe('a team that needs another one', () => {
   it('waits for it, and is refused where both would wait', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
-    run.cast.play(/^question/, madeOf({ Maps: 'one', Text: 'one' }))
+    run.cast.play(/^question/, madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', manager(['maps', 'text']))
     let circle = ''
     let waited = ''
@@ -559,7 +596,7 @@ describe('a stopped run', () => {
   it('goes on from its files: done teams stay done, the others get fresh agents that know what was there', async () => {
     const first = await openRun({ plannerLooks: 1 })
     first.cast.play('lead', planner('Handbook: it can be read.'))
-    first.cast.play(/^question/, madeOf({ Maps: 'one', Text: 'one' }))
+    first.cast.play(/^question/, madeOf({ Maps: 'file', Text: 'file' }))
     first.cast.play('handbook', manager(['maps', 'text']))
     first.cast.play('handbook/maps', maker('Both maps.'))
     first.cast.play('handbook/text', async function* () { for (;;) yield call('look') })
@@ -578,7 +615,7 @@ describe('a stopped run', () => {
 
     expect(second.told('lead')).toEqual([])
     expect(second.told('handbook')[0]).toContain('Another agent worked on this goal and is gone; the state was `working`.')
-    expect(second.told('handbook')[0]).toContain('- Maps (one person; `handbook/maps` done): The Maps can be used.')
+    expect(second.told('handbook')[0]).toContain('- Maps (a file; `handbook/maps` done): The Maps can be used.')
     expect(second.told('handbook/maps')).toEqual([])
     expect(await second.team('handbook')).toMatchObject({ state: 'done', parts: ['Maps', 'Text'] })
   }, TIME)
