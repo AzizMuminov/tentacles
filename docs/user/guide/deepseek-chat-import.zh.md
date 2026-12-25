@@ -2,7 +2,7 @@
 
 [English](deepseek-chat-import.md) | 中文
 
-你可以把 DeepSeek 官网（chat.deepseek.com）上的历史对话导入 DeepSeek Harness（下称 DSH），在 Web UI 或桌面端接着聊。每段对话成为所选工作区中的一个会话，保留原来的标题和时间。本指南假定你已按照[根 README](../../../README.zh.md#run)启动 DSH。
+你可以把 DeepSeek 官网（chat.deepseek.com）上的历史对话导入 DeepSeek Harness（下称 DSH），在 Web UI 或桌面端接着聊。每段对话成为所选工作区中的一个会话，保留原来的标题和时间。本指南假定你已按照[根 README](../../../README.md#run)启动 DSH。
 
 导入有两种方式，得到的会话相同：
 
