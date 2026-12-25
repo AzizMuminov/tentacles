@@ -47,7 +47,7 @@ export function registerListAgents(ctx: Context): ToolDefinition {
     host: 'independent',
     description:
       'List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. '
-      + 'Shared capacity reports running/limit; do not spawn more agents when capacity is limited. '
+      + 'Shared capacity reports running/limit. '
       + 'Rows carry names, descriptions, and status. A descendant\'s name is its path from the root, such as reviewer/checker. '
       + 'You can message any other agent in the subagent tree. '
       + 'running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. '
