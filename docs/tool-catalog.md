@@ -2315,7 +2315,7 @@ It works on its own while you go on. You get a message when it hands in, or if i
   "properties": {
     "goal": {
       "type": "string",
-      "description": "A short name for the piece, then a colon, then what it has to be when it is finished."
+      "description": "The name of the thing, or a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished."
     }
   },
   "required": [

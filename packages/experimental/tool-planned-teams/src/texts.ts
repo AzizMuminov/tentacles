@@ -209,7 +209,7 @@ export function reminderText(settings: Settings, view: {
     `Where \`${view.team}\` stands. The goal: ${view.goal}`,
     `State: ${view.state}. ${view.stateGoal}`,
     ...view.missing === undefined || view.stateGoal.includes(view.missing) ? [] : [`Missing: ${view.missing}`],
-    ...view.role === 'manager' ? ['You manage this team: the parts are made by those you hire.'] : [],
+    ...view.role === 'manager' ? ['You manage this team: what is in your folder is made by those you hire.'] : [],
     ...view.hires.length === 0 ? [] : [`Those you hired:\n${list(view.hires.map(({ team, standing }) => `\`${team}\`: ${standing}`))}`],
     ...open.length === 0 ? [] : [`Nobody was hired yet for: ${open.join('; ')}. Call \`${settings.tools.hire}\` for them.`],
     ...view.waitsFor.length === 0 ? [] : [`You wait for ${named(view.waitsFor)}.`],
@@ -238,7 +238,7 @@ export function hiredText(settings: Settings, hired: {
   const { team, parts, asked, unknown } = hired
   return [
     `Hired \`${team}\`${parts.length === 0 ? '' : ` for: ${parts.join('; ')}`}.`,
-    asked ? 'It is asked first what it is made of; then one agent makes it, or a manager hires for its parts.' : 'One agent makes it.',
+    asked ? 'It is asked first what is in it; then one worker makes it, or a manager hires for what is in it.' : 'One worker makes it.',
     'You get a message when it hands in, or if it stops.',
     ...unknown.length === 0 ? [] : [`It is something of its own, beside what was named to you. Of that, these still need somebody: ${unknown.join('; ')}. If it is meant for one of them, end it with \`${settings.tools.changeTeam}\` and hire under that name.`],
   ].join(' ')
@@ -324,7 +324,7 @@ export function notYetText(settings: Settings, left: LeftNames): string {
 
 /** What a team is told whose goal somebody changed. */
 export function changedGoalText(settings: Settings, by: string, old: string, goal: string): string {
-  return `${by} changed your goal. It was: ${old}\n\nIt is now: ${goal}\n\nSee what that changes in what is there. If it is made of other things now, call \`${settings.tools.split}\`.`
+  return `${by} changed your goal. It was: ${old}\n\nIt is now: ${goal}\n\nSee what that changes in what is there. If other things are in it now, call \`${settings.tools.split}\`.`
 }
 
 /** What a team is told when one below it is opened again. */
@@ -356,7 +356,7 @@ export function takenText(team: string, looks: boolean, left: LeftNames): string
 
 /** What each state of a team is there to reach. */
 export const stateGoals = {
-  asked: 'Find out what it is made of.',
+  asked: 'Find out what is in it.',
   hiring: (parts: readonly string[]): string => `Hire for everything in it: ${parts.join('; ')}.`,
   joining: (together: string): string => together.length === 0 ? 'Get every part made and join them.' : `Get every part made and join them. ${together}`,
   making: (finished: string | undefined): string => finished === undefined || finished.length === 0 ? 'Make it, and hold it beside the goal and what the user gave.' : `Make it. ${finished}`,

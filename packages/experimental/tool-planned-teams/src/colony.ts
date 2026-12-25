@@ -314,7 +314,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     if (team.ended !== undefined) throw new PlannedTeamsError(`The work on \`${team.name}\` was ended: ${team.ended}`, 'TEAM_OVER')
     if (team.state === 'done') throw new PlannedTeamsError(`\`${team.name}\` is done: its result was taken.`, 'TEAM_OVER')
     if (team.lies !== undefined) throw new PlannedTeamsError(`\`${team.name}\` has handed in. End your turn: you get a message if something is missing.`, 'TEAM_OVER')
-    if (asking.has(team)) throw new PlannedTeamsError('It is being asked what your goal is made of. End your turn: the answer comes as a message.', 'TEAM_OVER')
+    if (asking.has(team)) throw new PlannedTeamsError('It is being asked what is in your goal. End your turn: the answer comes as a message.', 'TEAM_OVER')
   }
 
   const refreshRules = async (): Promise<void> => {
@@ -435,7 +435,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
       }
       times += 1
     }
-    files.record(team.name, 'The question what it is made of was not answered', why)
+    files.record(team.name, 'The question what is in it was not answered', why)
     return ONE_THING
   }
 
@@ -958,7 +958,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         if (wasWorker && team.role === 'manager') await manageOnRoute(team)
         tell(team, splitText(settings, partLines(team), answer.together))
       })().catch((error: unknown) => { warn(`it could not be asked what ${team.name} is made of`, error) })
-      return 'It is asked what your goal is made of. The answer comes as a message.'
+      return 'It is asked what is in your goal. The answer comes as a message.'
     },
 
     handIn(team, account) {

@@ -54,7 +54,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
       'It works on its own while you go on. You get a message when it hands in, or if it stops.',
     ].join('\n\n'),
     parameters: {
-      goal: { type: 'string', required: true, description: 'A short name for the piece, then a colon, then what it has to be when it is finished.' },
+      goal: { type: 'string', required: true, description: 'The name of the thing, or a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished.' },
     },
     output: textOutput,
     isConcurrencySafe: () => true,
@@ -135,7 +135,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
       exec.concludeTurn()
       return text
     }),
-    presentCall: () => ({ card: 'generic', title: 'Ask what the goal is made of' }),
+    presentCall: () => ({ card: 'generic', title: 'Ask what is in the goal' }),
     presentResult: () => ({ card: 'generic' }),
   })
 

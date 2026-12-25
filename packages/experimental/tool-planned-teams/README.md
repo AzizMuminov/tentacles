@@ -114,7 +114,7 @@ Work is divided where it is known: no agent divides more than its own goal, and 
 
 ### Render intent
 
-Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a check`, `Ask what the goal is made of`, `Hand in`, `Wait for a team`.
+Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a check`, `Ask what is in the goal`, `Hand in`, `Wait for a team`.
 
 ### Source map
 
@@ -164,7 +164,7 @@ Prefix-stable for one role. A worker that becomes a manager gets another role te
 
 #### What the model sees
 
-The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is a folder and what is a file in it, the goals above, the teams beside it, its own goal, its parts and the path of its directory. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
+The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is a folder and what is a file in it, the goals above, the teams beside it, its own goal, what is in it and the path of its directory. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
 
 #### Token effect
 

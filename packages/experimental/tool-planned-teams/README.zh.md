@@ -114,7 +114,7 @@ kind: "package-reference"
 
 ### 渲染意图
 
-每个工具都呈现通用卡片：`Hire`、`Judge`、`Change a team`、`Set a check`、`Ask what the goal is made of`、`Hand in`、`Wait for a team`。
+每个工具都呈现通用卡片：`Hire`、`Judge`、`Change a team`、`Set a check`、`Ask what is in the goal`、`Hand in`、`Wait for a team`。
 
 ### 源码地图
 
@@ -164,7 +164,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-团队的第一条消息包含用户的原话、图片的路径、这项工作的规则、其中什么是文件夹和什么是文件、上层目标、旁边的团队、它自己的目标、组成部分和它的目录路径。之后的轮次以说明其目标和状态的通知开始；修改过的规则在下一个步骤中添加一次。成果、拒绝、停下和修改都以消息的形式到达。
+团队的第一条消息包含用户的原话、图片的路径、这项工作的规则、其中什么是文件夹和什么是文件、上层目标、旁边的团队、它自己的目标、其中的内容和它的目录路径。之后的轮次以说明其目标和状态的通知开始；修改过的规则在下一个步骤中添加一次。成果、拒绝、停下和修改都以消息的形式到达。
 
 #### Token 影响
 

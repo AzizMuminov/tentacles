@@ -2321,7 +2321,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
   "properties": {
     "goal": {
       "type": "string",
-      "description": "A short name for the piece, then a colon, then what it has to be when it is finished."
+      "description": "The name of the thing, or a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished."
     }
   },
   "required": [

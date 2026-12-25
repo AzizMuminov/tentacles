@@ -72,7 +72,7 @@ function aboveText(above: readonly Above[]): string {
 }
 
 /** The planner's examples. */
-const measureText = (measure: string): string => `What is a folder and what is a file in this job, by examples:\n\n${measure}\n\nWhat the goals above name beside this one is made by others already: build on it, and do not name it again.`
+const measureText = (measure: string): string => `What is a folder and what is a file in this job, by examples:\n\n${measure}\n\nWhat the goals above name beside this one is made by others already: do not name it again.`
 
 /**
  * The question about one goal, as it follows {@link OPENING_TEXT} and the user's words and pictures.
