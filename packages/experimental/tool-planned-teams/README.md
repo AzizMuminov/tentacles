@@ -35,7 +35,7 @@ Choose this package for a goal that is made of parts which are made of parts aga
 
 `hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one part that the question already gave to one person, or the team is at the deepest level the subagent runtime allows. A worker whose piece turns out to hold several things calls `split`, is told its parts, and manages the team from then on; a manager never becomes a worker.
 
-Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a thing of its own made of several pieces is worth a team, and each piece is worth a worker. It sets no number of agents. The file is read again for every question, so a change to it holds from the next one on.
+Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a thing of its own made of several pieces is worth a team, and each piece is worth a worker. It sets no number of agents. When an answer calls a goal several things and gives one name for all of them, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
 
 ### States and hand-in
 

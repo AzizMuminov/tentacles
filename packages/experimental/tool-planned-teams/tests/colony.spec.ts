@@ -74,6 +74,22 @@ describe('a goal of several things', () => {
     expect(run.told('planner: look handbook')[0]).not.toContain('outside this piece')
   }, TIME)
 
+  it('is asked about again when one name stands for all of a kind, and is made by one agent when that does not end', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Atlas: it can be read.', 'Handbook: it can be read.'))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ 'Every map': 'several' }))
+    run.cast.play('question: Atlas: it can be read.', madeOf({ North: 'one', South: 'one' }))
+    run.cast.play(/^question: Handbook/, madeOf({ 'Every chapter': 'one' }))
+    run.cast.play('atlas', manager(['north', 'south']))
+    run.cast.play(/^(atlas\/(north|south)|handbook)$/, maker())
+    await run.begin()
+
+    expect(await run.team('atlas')).toMatchObject({ role: 'manager', parts: ['North', 'South'], state: 'done' })
+    expect(run.told('question: Handbook: it can be read.')).toHaveLength(3)
+    expect(await run.team('handbook')).toMatchObject({ role: 'worker', state: 'done' })
+    expect(await run.read('colony/records/handbook.md')).toContain('It was called several things, and fewer than two were named.')
+  }, TIME)
+
   it('sends a part back with what its hirer misses', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))

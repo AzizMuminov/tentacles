@@ -428,7 +428,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         if (team.goal !== goal) continue
         const answer = readAnswer(result.structured)
         if (answer !== undefined) return answer
-        why = result.diagnostic ?? `it ended with ${result.stopReason}`
+        why = result.structured === undefined ? result.diagnostic ?? `it ended with ${result.stopReason}` : 'It was called several things, and fewer than two were named.'
       } catch (error: unknown) {
         if (life.aborted) throw error
         why = messageOf(error)

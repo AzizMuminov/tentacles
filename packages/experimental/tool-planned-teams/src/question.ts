@@ -83,17 +83,18 @@ export function questionText(spec: {
 /**
  * Read an answer that has the form of {@link ANSWER_SCHEMA}.
  * @param value - the answer; the subagent runtime has held it against the form.
- * @returns the parts, or an answer without parts for one thing; undefined when there is no answer. Fewer than two named
- * parts are one thing.
+ * @returns the parts, or an answer without parts for one thing; undefined when there is no answer that can be used: none at
+ * all, or one that calls the goal several things and names fewer than two of them, such as one name for all of a kind.
  */
 export function readAnswer(value: unknown): Answer | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { one_thing: one, parts, together } = value as { one_thing: boolean; parts: Part[]; together: string }
+  if (one) return { parts: [], together: '' }
   const named = new Map<string, Part>()
   for (const part of parts) {
     const name = part.name.trim()
     const key = name.toLowerCase()
     if (name.length > 0 && !named.has(key)) named.set(key, { name, finished: part.finished.trim(), people: part.people })
   }
-  return one || named.size < 2 ? { parts: [], together: '' } : { parts: [...named.values()], together: together.trim() }
+  return named.size < 2 ? undefined : { parts: [...named.values()], together: together.trim() }
 }

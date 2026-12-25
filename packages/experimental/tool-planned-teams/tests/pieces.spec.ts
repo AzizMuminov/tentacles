@@ -61,7 +61,9 @@ describe('the answer to what a goal is made of', () => {
   it('is several things only with two different parts', () => {
     const answer = (names: string[], one = false): unknown => ({ one_thing: one, parts: names.map(part), together: 'They fit.' })
     expect(readAnswer(answer(['Roof', ' roof ', 'Walls']))).toEqual({ parts: [part('Roof'), part('Walls')], together: 'They fit.' })
-    for (const value of [answer(['Roof', 'roof']), answer(['Roof', 'Walls'], true), answer([])]) expect(readAnswer(value)).toEqual({ parts: [], together: '' })
+    expect(readAnswer(answer(['Roof', 'Walls'], true))).toEqual({ parts: [], together: '' })
+    // One name for all of a kind says that there are several and leaves out which.
+    for (const value of [answer(['Roof', 'roof']), answer(['Each house']), answer([])]) expect(readAnswer(value)).toBeUndefined()
     expect(readAnswer(undefined)).toBeUndefined()
   })
 })
