@@ -39,7 +39,7 @@ Whoever divides work is told the same few sentences: what belongs together goes 
 
 ### States and hand-in
 
-A team is `planning`, `working`, `judging` or `done`. `hand_in` is refused, with names, while a part has nobody on it or a hire is not done. A turn ends with `wait_for`, and with a refused `hand_in` when nothing is left but to wait for hires at work; the next message wakes the agent. A result goes through the checks of the job, then to whoever hired the team, who calls `judge`; a fresh planner also looks at the results of the upper `plannerLooks` levels. Whatever is missing sends the team back to `planning` with that as its next aim. An agent is told its goal and state again each time it wakes.
+A team is `planning`, `working`, `judging` or `done`. `hand_in` is refused, with names, while a part has nobody on it or a hire is not done. A turn ends with `wait_for`, and with a refused `hand_in` when nothing is left but to wait for hires at work; the next message wakes the agent. A result goes through the checks of the job, then to whoever hired the team, who calls `judge` and says outright whether it is taken or sent back; a fresh planner also looks at the results of the upper `plannerLooks` levels. Whatever is missing sends the team back to `planning` with that as its next aim. An agent is told its goal and state again each time it wakes.
 
 ### What planners add during a run
 

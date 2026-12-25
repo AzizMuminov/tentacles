@@ -65,14 +65,21 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
 
   const judge = defineTool({
     name: tools.judge,
-    description: 'Say how you found a result that was handed in to you, after you have opened it yourself. Without `missing` it is taken. With `missing` it goes back.',
+    description: 'Say how you found a result that was handed in to you, after you have opened it yourself, and whether you take it or send it back.',
     parameters: {
       team: { type: 'string', required: true, description: TEAM_NAME },
       found: { type: 'string', required: true, description: 'What you saw when you opened the result.' },
-      missing: { type: 'string', description: 'What it still lacks, exactly enough to act on. Leave it out to take the result.' },
+      verdict: { type: 'string', required: true, enum: ['taken', 'sent back'], description: '`taken` ends the work on it. `sent back` has its team go on with what is missing.' },
+      missing: { type: 'string', description: 'Goes with `sent back`: what it still lacks, exactly enough to act on.' },
     },
     output: textOutput,
-    execute: ({ team, found, missing }) => answer(() => colony().judge(by, required('team', team), required('found', found), given(missing))),
+    execute: ({ team, found, verdict, missing }) => answer(() => {
+      const lacks = given(missing)
+      // Whoever lists faults in `found` alone may mean to send the result back, so neither half is guessed from the other.
+      if (verdict === 'sent back' && lacks === undefined) throw new ToolArgsError(['`sent back` needs `missing`: what the result still lacks, exactly enough to act on'])
+      if (verdict === 'taken' && lacks !== undefined) throw new ToolArgsError(['a result that is `taken` lacks nothing: send it back, or leave `missing` out'])
+      return colony().judge(by, required('team', team), required('found', found), lacks)
+    }),
     presentCall: ({ team }) => ({ card: 'generic', title: 'Judge', rawInput: team }),
     presentResult: () => ({ card: 'generic' }),
   })

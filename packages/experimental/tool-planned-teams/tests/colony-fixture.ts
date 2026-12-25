@@ -91,7 +91,7 @@ export const manager = (parts: readonly string[]): Part => async function* () {
       continue
     }
     taken.add(next)
-    heard += yield call('judge', { team: next, found: 'I opened it, and it can be used.' })
+    heard += yield call('judge', { team: next, found: 'I opened it, and it can be used.', verdict: 'taken' })
   }
   yield* handingInWhenDone()
 }
@@ -104,7 +104,7 @@ export async function* handingInWhenDone(account = 'The parts are joined.'): Asy
 /** Takes the result it was called for. */
 export const content: Part = async function* (first) {
   const team = /`([^`]+)` handed in its result/.exec(first)?.[1]
-  if (team !== undefined) yield call('judge', { team, found: 'It is what the user asked for.' })
+  if (team !== undefined) yield call('judge', { team, found: 'It is what the user asked for.', verdict: 'taken' })
 }
 
 /** The first planner: writes what everybody has to know and what is a folder, and hires for each goal. */

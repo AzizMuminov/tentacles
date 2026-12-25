@@ -2328,7 +2328,7 @@ Source: [`packages/experimental/tool-planned-teams/src/index.ts`](../packages/ex
 
 ### `judge`
 
-Say how you found a result that was handed in to you, after you have opened it yourself. Without `missing` it is taken. With `missing` it goes back.
+Say how you found a result that was handed in to you, after you have opened it yourself, and whether you take it or send it back.
 
 ```json
 {
@@ -2342,14 +2342,23 @@ Say how you found a result that was handed in to you, after you have opened it y
       "type": "string",
       "description": "What you saw when you opened the result."
     },
+    "verdict": {
+      "type": "string",
+      "description": "`taken` ends the work on it. `sent back` has its team go on with what is missing.",
+      "enum": [
+        "taken",
+        "sent back"
+      ]
+    },
     "missing": {
       "type": "string",
-      "description": "What it still lacks, exactly enough to act on. Leave it out to take the result."
+      "description": "Goes with `sent back`: what it still lacks, exactly enough to act on."
     }
   },
   "required": [
     "team",
-    "found"
+    "found",
+    "verdict"
   ]
 }
 ```
