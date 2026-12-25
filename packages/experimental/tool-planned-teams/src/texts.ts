@@ -127,7 +127,7 @@ export function teamsText(teams: readonly TeamLine[], most: number): string | un
   return list([...teams.slice(0, most).map(teamLine), ...more > 0 ? [`and ${more} more`] : []])
 }
 
-const hireForParts = (settings: Settings, together: string): string => `Call \`${settings.tools.hire}\` for each of them, or for several that belong together as a folder of their own. Begin the goal with the name of the thing, or with a name for the folder and in brackets the things in it. Then a colon, then what it has to be when it is finished; more than is said here, where you know more.${together.length === 0 ? '' : ` When they are in: ${together}`}`
+const hireForParts = (settings: Settings, together: string): string => `Call \`${settings.tools.hire}\` for each of them, or for several that belong together as a folder of their own. Begin the goal with the name of the thing, or with a name for the folder and, in square brackets, the things in it. Then a colon, then what it has to be when it is finished; more than is said here, where you know more.${together.length === 0 ? '' : ` When they are in: ${together}`}`
 
 /** What a manager is told about the parts of its goal. */
 export function partsText(settings: Settings, parts: readonly PartLine[], together: string): string {
@@ -228,7 +228,7 @@ export function changedRulesText(settings: Settings, role: 'manager' | 'worker',
 }
 
 /** The answer to a hire. */
-export function hiredText(hired: {
+export function hiredText(settings: Settings, hired: {
   readonly team: string
   readonly parts: readonly string[]
   readonly asked: boolean
@@ -240,7 +240,7 @@ export function hiredText(hired: {
     `Hired \`${team}\`${parts.length === 0 ? '' : ` for: ${parts.join('; ')}`}.`,
     asked ? 'It is asked first what it is made of; then one agent makes it, or a manager hires for its parts.' : 'One agent makes it.',
     'You get a message when it hands in, or if it stops.',
-    ...unknown.length === 0 ? [] : [`This goal does not begin with one of the parts named to you that still need somebody: ${unknown.join('; ')}.`],
+    ...unknown.length === 0 ? [] : [`It is something of its own, beside what was named to you. Of that, these still need somebody: ${unknown.join('; ')}. If it is meant for one of them, end it with \`${settings.tools.changeTeam}\` and hire under that name.`],
   ].join(' ')
 }
 

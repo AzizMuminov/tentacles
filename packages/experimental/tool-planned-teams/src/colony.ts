@@ -858,7 +858,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     }
     const asks = isToAsk(team)
     launch(team, asks)
-    return hiredText({ team: team.name, parts: makes, asked: asks, unknown: makes.length === 0 ? open : [] })
+    return hiredText(settings, { team: team.name, parts: makes, asked: asks, unknown: makes.length === 0 ? open : [] })
   }
 
   const changeGoal = (team: Team, by: By, goal: string): void => {

@@ -41,6 +41,13 @@ describe('the name of a team', () => {
     expect(partsMeant('Roof and windows: both.', parts, 'house')).toEqual(['Roof'])
     expect(partsMeant('All windows and the front porch: white.', parts, 'house')).toEqual(['Front porch', 'Windows'])
     expect(partsMeant('Garden: green.', parts, 'house')).toEqual([])
+    const stone = [part('Materials'), part('Stone, pale'), part('Window glass'), part('Roof')]
+    expect(partsMeant('Materials [Stone, pale; Window glass]: all of them.', stone, 'house')).toEqual(['Materials', 'Stone, pale', 'Window glass'])
+    expect(partsMeant('Materials (stone, pale; window glass): all of them.', stone, 'house')).toEqual(['Materials', 'Stone, pale', 'Window glass'])
+    expect(partsMeant('Materials (without the roof): all of them.', stone, 'house')).toEqual(['Materials'])
+    const ground = [part('Mid-ground blocks'), part('Foreground blocks')]
+    expect(partsMeant('midground: Mid-ground blocks one to nine.', ground, 'skyline')).toEqual(['Mid-ground blocks'])
+    expect(partsMeant('blocks: all.', ground, 'skyline')).toEqual(['Mid-ground blocks', 'Foreground blocks'])
   })
 
   it('finds the part a goal is about that is put in other words or begins with the hirer\'s own name', () => {
