@@ -2,7 +2,7 @@
  * Teams that hire teams.
  *
  * The agent nobody hired is the first planner. It writes what everybody has to know and hires the first team. Before a
- * team starts, a fresh agent is asked what several people would each make of its goal. A goal of one thing is made by
+ * team starts, a fresh agent is asked what is in it, as in a folder. A file is made by
  * one agent; for a goal of several things a manager hires, and each of those teams begins with the same question.
  *
  * Every team has a JSON file with its goal and its state: planning, working, judging or done. The program alone writes

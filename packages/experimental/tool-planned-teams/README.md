@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The agent nobody hired is the first planner: it writes what every agent has to know and hires a team for the whole goal. Before a team starts, a fresh agent is asked what several people would each make of that goal. One agent makes a goal of one thing; for a goal of several things a manager hires a team for each part, and each of those begins with the same question. Every team has a JSON file with its goal and state. The package is experimental; no shipped profile mounts it.
+The agent nobody hired is the first planner: it writes what every agent has to know and hires a team for the whole goal. Agents treat the teams as a folder tree: a team is a folder, a worker is a file. Before a team starts, a fresh agent is asked what is in its folder. One agent makes a file; a manager hires for what is in a folder, and each of those begins with the same question. Every team has a JSON file with its goal and state. The package is experimental; no shipped profile mounts it.
 
 ## Table of Contents
 
@@ -33,9 +33,9 @@ Choose this package for a goal that is made of parts which are made of parts aga
 
 ### Hiring and dividing
 
-`hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one part that the question already gave to one person, or the team is at the deepest level the subagent runtime allows. A worker whose piece turns out to hold several things calls `split`, is told its parts, and manages the team from then on; a manager never becomes a worker.
+`hire` takes one field, the goal. The program adds the user's words and pictures, the goals above, the rules of the job, the teams beside it and a folder of its own. It starts the question first, unless the goal is for one thing that the answer above it called a file, or the team is at the deepest level the subagent runtime allows. A worker whose file turns out to hold several things calls `split`, is told what they are, and manages the team from then on; a manager never becomes a worker.
 
-Whether a part gets a team or one worker goes by examples that the first planner writes for the job before it can hire, in `TEAM-OR-WORKER.md`. The package gives the planner only a general rule for writing them: a thing of its own made of several pieces is worth a team, and each piece is worth a worker. It sets no number of agents. When an answer calls a goal several things and gives one name for all of them, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
+Whoever divides work is told the same few sentences: what belongs together goes into one folder, a file that turns out to hold several things becomes a folder, a crowded folder is grouped into folders of its own, and the tree can change at any time. What is a folder and what is a file in a job goes by examples that the first planner writes before it can hire, in `TEAM-OR-WORKER.md`. The package names no kind of job and sets no number of agents. When an answer calls a goal a folder and names fewer than two things in it, the question is asked again, up to three times in all. The file is read again for every question, so a change to it holds from the next one on.
 
 ### States and hand-in
 
@@ -50,7 +50,7 @@ A fresh planner is called for a result it has to look at, a check that keeps ref
 | Path in `dir` | Written by | Content |
 |---|---|---|
 | `JOB.md` | planners | What everybody has to know. Every agent gets it whole. |
-| `TEAM-OR-WORKER.md` | planners | Examples of what is worth a team in this job and what is worth one worker. The question goes by it; every agent gets it. |
+| `TEAM-OR-WORKER.md` | planners | Examples of what is a folder and what is a file in this job. The question goes by it; every agent gets it. |
 | `roles/manager.md`, `roles/worker.md` | planners | Words for the managers or workers of this job. |
 | `TEAMS.md` | the program | Every team with its size, and every single worker, each with its state and the first line of its goal. |
 | `teams/<name>.json` | the program | One team: goal, state, its next aim, parts, whom it waits for, checks, what is missing, result, folder. |
@@ -150,7 +150,7 @@ Every tool presents a generic card: `Hire`, `Judge`, `Change a team`, `Set a che
 
 #### What the model sees
 
-Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that a piece of several separate things is better shared, that they go by the examples in `TEAM-OR-WORKER.md` whenever they hire, and where the state of every team is; managers also that the parts are made by those they hire. The asker has only its answer tool.
+Planners get `hire`, `judge`, `change_team` and `set_check`; managers and workers get `hire`, `judge`, `change_team`, `split`, `hand_in` and `wait_for`. The system prompt of each role starts with a short text: agents in teams are told that they are one of many, that the colony is a folder tree in which a team is a folder and a worker is a file, that `TEAM-OR-WORKER.md` says by examples what is a folder and what is a file in the job, and where the state of every team is; managers also that what is in their folder is made by those they hire. The question about a goal begins with the same sentences about the tree. The asker has only its answer tool.
 
 #### Token effect
 
@@ -164,7 +164,7 @@ Prefix-stable for one role. A worker that becomes a manager gets another role te
 
 #### What the model sees
 
-The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is worth a team in it, the goals above, the teams beside it, its own goal, its parts and its folder. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
+The first message of a team holds the user's words, their pictures' paths, the rules of the job, what is a folder and what is a file in it, the goals above, the teams beside it, its own goal, its parts and the path of its folder. Later turns start with a notice of its goal and state, and changed rules are added once, at the next step. Results, refusals, stops and changes arrive as messages.
 
 #### Token effect
 
@@ -178,7 +178,8 @@ Append-only: notices and messages follow the earlier conversation.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **No run with real models** — the flows are covered by scripted agents. The question alone was tried on real models.
+- **Few runs with real models** — the flows are covered by scripted agents; runs with real models have been few.
+- **How finely a job is divided varies** — it follows the examples the first planner writes. In repeated trials of one job with one model, the trees came out several times larger or smaller than each other.
 - **A manager's judgement is a model's judgement** — besides the checks of a job, nothing tells whether a result was opened before it was taken.
 - **Two looks can fall silent** — a result that two planners in a row say nothing about counts as taken, with a note in its record.
 - **A process that ends in between loses agents** — `continueRun` resumes from the JSON files with fresh agents, not from the agents' conversations.

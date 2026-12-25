@@ -13,7 +13,7 @@ import type { TeamFile } from './state.ts'
 
 /** What everybody has to know, written by the planners. */
 export const JOB_FILE = 'JOB.md'
-/** What is worth a team in this job and what one worker makes, written by the planners. */
+/** What is a folder and what is a file in this job, written by the planners. */
 export const MEASURE_FILE = 'TEAM-OR-WORKER.md'
 /** One line for each team. */
 export const OVERVIEW_FILE = 'TEAMS.md'

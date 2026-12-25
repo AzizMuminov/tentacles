@@ -49,8 +49,8 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
   const hire = defineTool({
     name: tools.hire,
     description: [
-      `Hire for a piece of the work: a thing that is worth a team, or a piece that is worth one worker. Go by the examples in \`${settings.dir}/${MEASURE_FILE}\`. Say what it has to be when it is finished.`,
-      'Whoever you hire is given the user\'s words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. What is worth a team gets a manager who hires for its pieces; a separate agent settles that by the same examples when the work on it starts.',
+      `Hire for a folder or a file of the tree: for one thing, or for several that belong together. Say what it has to be when it is finished. What is a folder and what is a file in this job, \`${settings.dir}/${MEASURE_FILE}\` says by examples.`,
+      'Whoever you hire is given the user\'s words and pictures, the goals above, the rules of this job and a folder, and nothing of your conversation. A file is made by one worker. A folder gets a manager who hires for what is in it; a separate agent says what that is when the work on it starts.',
       'It works on its own while you go on. You get a message when it hands in, or if it stops.',
     ].join('\n\n'),
     parameters: {
@@ -127,7 +127,7 @@ export function createTools(settings: Settings, colony: () => Colony, by: Team |
 
   const split = defineTool({
     name: tools.split,
-    description: 'Have it asked again what your goal is made of, when your piece turns out to hold several separate things. This ends your turn, and the answer comes as a message. If it is several things, you manage the team from then on.',
+    description: 'Make your file a folder, when it turns out to hold several things: it is asked again what is in it. This ends your turn, and the answer comes as a message. If it is several things, you manage the folder from then on.',
     parameters: {},
     output: textOutput,
     execute: (_args, exec) => answer(() => {

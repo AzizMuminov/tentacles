@@ -55,28 +55,36 @@ const list = (items: readonly string[]): string => items.map(item => `- ${item}`
 const named = (teams: readonly string[]): string => teams.map(team => `\`${team}\``).join(', ')
 const section = (title: string, body: string | undefined): string[] => body === undefined || body.length === 0 ? [] : [`# ${title}\n\n${body}`]
 
+/**
+ * How a colony is divided, for everybody who divides work. It names no kind of job; what is a folder in a job, a planner says
+ * in {@link MEASURE_FILE}.
+ */
+export const FOLDERS_TEXT = 'Think of this colony as a folder tree. A team is a folder and a worker is a file. What belongs together goes into one folder. When a file turns out to hold several things, make it a folder. When a folder gets crowded, group what\'s in it into folders of its own. A folder with only one thing in it should be a file. The tree is never finished: change it whenever the work shows you a better order.'
+
 /** What everybody in the colony knows about it. */
-export const everyoneText = ({ dir }: Settings): string => `You are one of many agents in a colony. Someone hired you for this piece. You can hire too, and so can everyone you hire. A piece that holds several separate things comes out better when each of them has someone's whole attention, so share it. A piece that hangs closely together is best made by one. Whenever you hire, go by \`${dir}/${MEASURE_FILE}\`: it says with examples what is worth a team in this job, and what is worth one worker. Something tiny is never worth a team. What every team is doing, the goals above yours and the rules of this job are in \`${dir}/\`. If you need something another team has, ask that team.`
+export const everyoneText = ({ dir }: Settings): string => `You are one of many agents in a colony. Someone hired you for this piece. You can hire too, and so can everyone you hire. A piece that holds several separate things comes out better when each of them has someone's whole attention. ${FOLDERS_TEXT} What is a folder and what is a file in this job, \`${dir}/${MEASURE_FILE}\` says by examples. What every team is doing, the goals above yours and the rules of this job are in \`${dir}/\`. If you need something another team has, ask that team.`
 
 /** What a manager is there for. */
-export const MANAGER_TEXT = 'You manage this team. The goal is yours, and the parts are made by those you hire. Hire for every part, say what the finished part has to be, and open what comes back before you take it. If it falls short, say what is missing or hire again. Join the parts and mend small things yourself. When you notice that you are making a part, hire for it instead.'
+export const MANAGER_TEXT = 'You manage this team. The goal is yours, and what is in your folder is made by those you hire. Everything in it needs somebody: hire for each thing, or for several that belong together as a folder of their own. Say what it has to be when it is finished, and open what comes back before you take it. If it falls short, say what is missing or hire again. Join the parts and mend small things yourself. When you notice that you are making a part, hire for it instead.'
 
 /** What a planner is there for. */
-export const plannerText = ({ dir, tools }: Settings): string => `You are a planner of a colony of agents. You make no part of the work yourself, and you do not plan it out: teams do the work, and each finds out what its own piece is made of when it starts.
+export const plannerText = ({ dir, tools }: Settings): string => `You are a planner of a colony of agents. You make no part of the work yourself, and you do not plan it out: teams do the work, and each finds out what is in its own folder when it starts.
+
+${FOLDERS_TEXT}
 
 Yours is what all of them need to know. It is in \`${dir}/\`:
 
 - \`${dir}/JOB.md\`, about half a page: what is being made and for whom, what holds for everybody whatever they make, and where files go. Every agent is given it whole. How the work is divided, and where a part goes or how large it is, belongs neither in it nor in a file beside it: a team that has parts made settles that.
-- \`${dir}/${MEASURE_FILE}\`, a few lines: examples from this job of what is worth a team and what is worth one worker. Judge by the size and the detail of what the user asks for. A team is worth it for a thing of its own that is made of several pieces; each of these pieces is worth a worker, and a thing made of such things is worth a team of teams. A small piece is not worth a team, however much detail it has. The colony can hold thousands of agents, so do not save on them: many things get many teams, and a thing with many pieces gets many workers. Where the user says who makes what, go by their words. Write down only the examples. They are not a list of what to hire for: a team still finds out itself what its piece is made of.
+- \`${dir}/${MEASURE_FILE}\`, a few lines: what is a folder and what is a file in this job, by examples from it. Judge by what the user asks for, and where they say who makes what, go by their words. The colony can hold thousands of agents, so do not save on them. Write down only the examples. They are not a list of what to hire for: a team still finds out itself what is in its folder.
 - \`${dir}/roles/manager.md\` and \`${dir}/roles/worker.md\`: words for the managers or the workers of this job, once you know something that makes them better at it.
 - checks, which you add with \`${tools.setCheck}\`: programs that look at every result that is handed in.
 
 The program writes everything else in there.
 
-With \`${tools.hire}\` you hire a team for what has to be made. Say what it has to be when it is finished, not how to make it, and use the user's own words where they state it. What has to work or be seen together is one goal for one team, however much it is: that team hires for the parts and joins them, and those it hires do the same with theirs. When the user asks for many teams, they come about this way, below the one you hire. If you hired for the parts one by one, nobody would join them.`
+The whole job is one folder, the top of the tree. With \`${tools.hire}\` you hire one team for it, however much it is. Say what it has to be when it is finished, not how to make it, and use the user's own words where they state it. That team hires for what is in it and joins it, and those it hires do the same with theirs. When the user asks for many teams, they come about this way, below the one you hire. If you hired for the things in it one by one, nobody would join them.`
 
 /** What the agent is there for that says what a goal is made of. */
-export const ASKER_TEXT = 'You are asked what a goal is made of. Others make it. Answer the question from what you are given.'
+export const ASKER_TEXT = 'You are asked what is in a folder. You make nothing yourself: others do. Answer the question from what you are given.'
 
 /** How the pictures of the user are named to an agent. */
 export function picturesText(pictures: readonly string[]): string | undefined {
@@ -97,8 +105,8 @@ export function saidText(said: readonly Said[], team: string | undefined, chars:
   return kept.length === 0 ? undefined : list(kept)
 }
 
-const partLine = ({ name, finished, people, standing }: PartLine): string =>
-  `${name} (${people === 'one' ? 'one person' : 'several people'}${standing === undefined ? '' : `; ${standing}`}): ${finished}`
+const partLine = ({ name, finished, kind, standing }: PartLine): string =>
+  `${name} (a ${kind}${standing === undefined ? '' : `; ${standing}`}): ${finished}`
 
 const teamLine = ({ team, goal, standing }: TeamLine): string => `\`${team}\` (${standing}): ${firstLine(goal)}`
 
@@ -114,11 +122,11 @@ export function teamsText(teams: readonly TeamLine[], most: number): string | un
   return list([...teams.slice(0, most).map(teamLine), ...more > 0 ? [`and ${more} more`] : []])
 }
 
-const hireForParts = (settings: Settings, together: string): string => `Call \`${settings.tools.hire}\` once for each of them. Begin the goal with the name of the part, then a colon, then what it has to be when it is finished; more than is said here, where you know more.${together.length === 0 ? '' : ` When they are in: ${together}`}`
+const hireForParts = (settings: Settings, together: string): string => `Call \`${settings.tools.hire}\` for each of them, or for several that belong together as a folder of their own. Begin the goal with the name of the thing, or with a name for the folder and in brackets the things in it. Then a colon, then what it has to be when it is finished; more than is said here, where you know more.${together.length === 0 ? '' : ` When they are in: ${together}`}`
 
 /** What a manager is told about the parts of its goal. */
 export function partsText(settings: Settings, parts: readonly PartLine[], together: string): string {
-  return `If several people made this together, each would make one of these:\n\n${list(parts.map(partLine))}\n\n${hireForParts(settings, together)}`
+  return `What is in your folder:\n\n${list(parts.map(partLine))}\n\n${hireForParts(settings, together)}`
 }
 
 /** The first message of an agent that works on a team's goal. */
@@ -147,19 +155,19 @@ export function briefText(settings: Settings, brief: {
     `Your folder is \`${brief.folder}\`. Those you hire each get a folder of their own inside it.`,
     `When your goal is reached, look at the result itself: run it, open it, hold it beside what the user gave. Then call \`${tools.handIn}\`. Whoever hired you opens it as well and takes it, or says what is missing.`,
     ...brief.hires ? [] : ['You are at the deepest level of teams, so you make it yourself.'],
-    ...brief.hires && brief.role === 'worker' ? [`If your piece turns out to hold several separate things, call \`${tools.split}\`: you are told what they are, and you manage them from then on.`] : [],
+    ...brief.hires && brief.role === 'worker' ? [`If your file turns out to hold several things, call \`${tools.split}\`: it becomes a folder, you are told what is in it, and you manage it from then on.`] : [],
   ]
   return [
     ...section('What the user asked for', brief.task),
     ...section('Their pictures', picturesText(brief.pictures)),
     ...section('What the user said since', brief.said),
     ...section('This job', bound(brief.rules.job, limits.jobChars)),
-    ...section('What is worth a team in this job, and what is worth one worker', bound(brief.rules.measure, limits.jobChars)),
+    ...section('What is a folder and what is a file in this job', bound(brief.rules.measure, limits.jobChars)),
     ...section(`For the ${brief.role}s of this job`, bound(brief.rules[brief.role], limits.jobChars)),
     ...section('The goals above yours, from the top', list(above)),
     ...section('Teams beside yours', brief.others),
     ...section('Your goal', `You are \`${brief.team}\`, hired by ${brief.hiredBy === 'planner' ? 'the planner' : `\`${brief.hiredBy}\``}.\n\n${brief.goal}`),
-    ...section('What it is made of', brief.parts.length === 0 ? undefined : partsText(settings, brief.parts, brief.together)),
+    ...section('Your folder', brief.parts.length === 0 ? undefined : partsText(settings, brief.parts, brief.together)),
     ...section('What was done before you', brief.before),
     ...section('Working here', `${list(working)}\n- The state of every team is in \`${dir}/TEAMS.md\`, and in full in \`${dir}/teams/\`.`),
   ].join('\n\n')
@@ -198,7 +206,7 @@ export function reminderText(settings: Settings, view: {
     ...view.missing === undefined || view.stateGoal.includes(view.missing) ? [] : [`Missing: ${view.missing}`],
     ...view.role === 'manager' ? ['You manage this team: the parts are made by those you hire.'] : [],
     ...view.hires.length === 0 ? [] : [`Those you hired:\n${list(view.hires.map(({ team, standing }) => `\`${team}\`: ${standing}`))}`],
-    ...open.length === 0 ? [] : [`Nobody was hired yet for: ${open.join('; ')}. Call \`${settings.tools.hire}\` for each.`],
+    ...open.length === 0 ? [] : [`Nobody was hired yet for: ${open.join('; ')}. Call \`${settings.tools.hire}\` for them.`],
     ...view.waitsFor.length === 0 ? [] : [`You wait for ${named(view.waitsFor)}.`],
   ].join('\n\n')
 }
@@ -233,7 +241,7 @@ export function hiredText(hired: {
 
 /** What an agent is told that asked again what its goal is made of. */
 export function splitText(settings: Settings, parts: readonly PartLine[], together: string): string {
-  if (parts.length === 0) return 'It is one thing: make it yourself.'
+  if (parts.length === 0) return 'It is a file: make it yourself.'
   return `${MANAGER_TEXT}\n\n${partsText(settings, parts, together)}`
 }
 
@@ -297,7 +305,7 @@ export function nudgeText(settings: Settings, left: Omit<LeftNames, 'atWork'>): 
   const { tools } = settings
   if (left.toJudge.length > 0) return `${named(left.toJudge)} handed in and ${left.toJudge.length === 1 ? 'waits' : 'wait'} for you. Open the result, then call \`${tools.judge}\`.`
   if (left.stopped.length > 0) return `${named(left.stopped)} stopped before handing in, and nobody works on that now. Write to it, or end it with \`${tools.changeTeam}\` and hire again.`
-  if (left.toHire.length > 0) return `Nobody was hired yet for: ${left.toHire.join('; ')}. Call \`${tools.hire}\` for each.`
+  if (left.toHire.length > 0) return `Nobody was hired yet for: ${left.toHire.join('; ')}. Call \`${tools.hire}\` for them.`
   return `Your goal is still open and nobody works for you. Go on, or call \`${tools.handIn}\` when it is reached.`
 }
 
@@ -305,7 +313,7 @@ export function nudgeText(settings: Settings, left: Omit<LeftNames, 'atWork'>): 
 export function notYetText(settings: Settings, left: LeftNames): string {
   const { tools } = settings
   if (left.toJudge.length + left.stopped.length > 0) return `Not handed in: ${nudgeText(settings, left)}`
-  if (left.toHire.length > 0) return `Not handed in: nobody was hired for ${left.toHire.join('; ')}. Call \`${tools.hire}\` for each. If your goal is no longer made of these, call \`${tools.split}\` to have it asked again.`
+  if (left.toHire.length > 0) return `Not handed in: nobody was hired for ${left.toHire.join('; ')}. Call \`${tools.hire}\` for them. If your folder no longer holds these, call \`${tools.split}\` to have it asked again.`
   return `Not handed in: ${named(left.atWork)} ${left.atWork.length === 1 ? 'is' : 'are'} not done. You get a message about each.`
 }
 
@@ -344,7 +352,7 @@ export function takenText(team: string, looks: boolean, left: LeftNames): string
 /** What each state of a team is there to reach. */
 export const stateGoals = {
   asked: 'Find out what it is made of.',
-  hiring: (parts: readonly string[]): string => `Hire for every part: ${parts.join('; ')}.`,
+  hiring: (parts: readonly string[]): string => `Hire for everything in it: ${parts.join('; ')}.`,
   joining: (together: string): string => together.length === 0 ? 'Get every part made and join them.' : `Get every part made and join them. ${together}`,
   making: (finished: string | undefined): string => finished === undefined || finished.length === 0 ? 'Make it, and hold it beside the goal and what the user gave.' : `Make it. ${finished}`,
   missing: (missing: string): string => `Get in what is missing: ${missing}`,

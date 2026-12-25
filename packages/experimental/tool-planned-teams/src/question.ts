@@ -1,5 +1,5 @@
 /**
- * The question asked before a team starts: what would each of several people make? The answer decides whether one agent
+ * The question asked before a team starts: what is in this folder? The answer decides whether one agent
  * makes the goal or a manager hires for its parts.
  * @module
  */
@@ -7,35 +7,36 @@
 import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
 
 import type { Answer, Part } from './state.ts'
+import { FOLDERS_TEXT } from './texts.ts'
 
 /**
- * The wording that divided every single house it was asked about into its building parts, 18 of 18, when four wordings
- * were tried on two models. Another wording read "one thing" out of a whole town: change it only with a new comparison.
+ * What is asked about a goal, after {@link FOLDERS_TEXT}. The last two sentences bound the answer: without them a research
+ * question was divided without an end, because every opened folder named more.
  */
-export const QUESTION = 'If several people made this together, what would each of them make? Name the parts of the thing itself, each with what it has to be when it is finished, and say for each part whether one person makes it or whether it needs several people again. Putting the parts together and checking the whole is not one of them; somebody else does that afterwards. If it is so small that one person makes all of it in one go, say that it is one thing.'
+export const QUESTION = 'The goal is one folder or one file in that tree. What is in it? Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself. Putting them together and checking the whole is not one of them; somebody else does that afterwards. If the goal is a file, say so. Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.'
 
 /** Form of the answer. */
 export const ANSWER_SCHEMA: ObjectJsonSchema = {
   type: 'object',
   properties: {
-    one_thing: { type: 'boolean', description: 'Whether one person makes all of it in one go.' },
+    is_file: { type: 'boolean', description: 'Whether the goal itself is a file.' },
     parts: {
       type: 'array',
-      description: 'The parts; empty when it is one thing.',
+      description: 'What is in the folder; empty when the goal is a file.',
       items: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'What the part is called, in a few words.' },
-          finished: { type: 'string', description: 'What the part has to be when it is finished.' },
-          people: { type: 'string', enum: ['one', 'several'], description: 'Whether one person makes it or it needs several people again.' },
+          name: { type: 'string', description: 'What it is called, in a few words.' },
+          finished: { type: 'string', description: 'What it has to be when it is finished.' },
+          kind: { type: 'string', enum: ['file', 'folder'], description: 'Whether it is a file or a folder itself.' },
         },
-        required: ['name', 'finished', 'people'],
+        required: ['name', 'finished', 'kind'],
         additionalProperties: false,
       },
     },
-    together: { type: 'string', description: 'What has to be true of the whole once the parts are in, in one sentence; empty when it is one thing.' },
+    together: { type: 'string', description: 'What has to be true of the whole once everything is in, in one sentence; empty when the goal is a file.' },
   },
-  required: ['one_thing', 'parts', 'together'],
+  required: ['is_file', 'parts', 'together'],
   additionalProperties: false,
 }
 
@@ -49,18 +50,18 @@ export interface Above {
 /** The goals above one, from the top, each with its parts. */
 function aboveText(above: readonly Above[]): string {
   if (above.length === 0) return 'There is no goal above this one.'
-  const lines = above.map(({ goal, parts }) => `- ${goal}${parts.length === 0 ? '' : `\n  Its parts, each with somebody of its own: ${parts.join('; ')}`}`)
+  const lines = above.map(({ goal, parts }) => `- ${goal}${parts.length === 0 ? '' : `\n  In it, each with somebody of its own: ${parts.join('; ')}`}`)
   return `The goals above this one, from the top:\n${lines.join('\n')}`
 }
 
-/** The planner's examples, and what they decide. */
-const measureText = (measure: string): string => `What is worth a team in this job, and what is worth one worker, by examples:\n\n${measure}\n\nGo by these examples. Several people make a part only when the examples call it worth a team, or when it is as big as what they call so. A piece of such a thing is one person's, however much work is in it; when the goal is such a piece itself, it is one thing. Name as many parts as there are: what has to be done for each of many is a part for each of them. Where many such parts stand beside others, name them together as one part that several people make. What the goals above name beside this one is made by others already: build on it, and do not name it again.`
+/** The planner's examples. */
+const measureText = (measure: string): string => `What is a folder and what is a file in this job, by examples:\n\n${measure}\n\nWhat the goals above name beside this one is made by others already: build on it, and do not name it again.`
 
 /**
  * The question about one goal, as it follows the user's words and pictures.
  * @param spec - `pictures`: whether pictures of the user came before it; `above`: the goals above, from the top; `goal`:
  * the goal; `exists`: what has been made so far and by whom, one line each; `measure`: what the planners wrote about what
- * is worth a team in this job, empty when they wrote nothing.
+ * is a folder and what a file in this job, empty when they wrote nothing.
  * @returns the text.
  */
 export function questionText(spec: {
@@ -76,25 +77,25 @@ export function questionText(spec: {
     `The goal: ${spec.goal}`,
     `What exists so far: ${spec.exists}`,
     ...spec.measure.length === 0 ? [] : [measureText(spec.measure)],
-    QUESTION,
+    `${FOLDERS_TEXT} ${QUESTION}`,
   ].join('\n\n')
 }
 
 /**
  * Read an answer that has the form of {@link ANSWER_SCHEMA}.
  * @param value - the answer; the subagent runtime has held it against the form.
- * @returns the parts, or an answer without parts for one thing; undefined when there is no answer that can be used: none at
- * all, or one that calls the goal several things and names fewer than two of them, such as one name for all of a kind.
+ * @returns the parts, or an answer without parts for a file; undefined when there is no answer that can be used: none at all,
+ * or one that calls the goal a folder and names fewer than two things in it, such as one name for all of a kind.
  */
 export function readAnswer(value: unknown): Answer | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const { one_thing: one, parts, together } = value as { one_thing: boolean; parts: Part[]; together: string }
-  if (one) return { parts: [], together: '' }
+  const { is_file: isFile, parts, together } = value as { is_file: boolean; parts: Part[]; together: string }
+  if (isFile) return { parts: [], together: '' }
   const named = new Map<string, Part>()
   for (const part of parts) {
     const name = part.name.trim()
     const key = name.toLowerCase()
-    if (name.length > 0 && !named.has(key)) named.set(key, { name, finished: part.finished.trim(), people: part.people })
+    if (name.length > 0 && !named.has(key)) named.set(key, { name, finished: part.finished.trim(), kind: part.kind })
   }
   return named.size < 2 ? undefined : { parts: [...named.values()], together: together.trim() }
 }

@@ -6056,7 +6056,7 @@ export interface Config {
   planner: RoleConfig
   /** Who answers the question what a goal is made of. Default: as `planner`. */
   asker?: RoleConfig
-  /** Managers: agents whose goal several people make. */
+  /** Managers: agents whose goal is a folder. */
   manager: RoleConfig
   /** Workers: agents that make their goal themselves. */
   worker: RoleConfig

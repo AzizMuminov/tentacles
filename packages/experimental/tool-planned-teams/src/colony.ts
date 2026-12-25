@@ -428,7 +428,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         if (team.goal !== goal) continue
         const answer = readAnswer(result.structured)
         if (answer !== undefined) return answer
-        why = result.structured === undefined ? result.diagnostic ?? `it ended with ${result.stopReason}` : 'It was called several things, and fewer than two were named.'
+        why = result.structured === undefined ? result.diagnostic ?? `it ended with ${result.stopReason}` : 'It was called a folder, and fewer than two things in it were named.'
       } catch (error: unknown) {
         if (life.aborted) throw error
         why = messageOf(error)
@@ -439,11 +439,11 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     return ONE_THING
   }
 
-  /** Whether it is asked what a team's goal is made of before it starts: not for a part that one person makes. */
+  /** Whether it is asked what a team's goal is made of before it starts: not for a file, which one worker makes. */
   const isToAsk = (team: Team): boolean => {
     if (team.order.length >= deepest) return false
     const [first, ...others] = team.makes
-    return others.length > 0 || team.hirer?.answer?.parts.find(part => part.name === first)?.people !== 'one'
+    return others.length > 0 || team.hirer?.answer?.parts.find(part => part.name === first)?.kind !== 'file'
   }
 
   /** What a team is to reach while the work on its goal goes on. */
@@ -472,7 +472,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
   const takeAnswer = (team: Team, answer: Answer): void => {
     team.answer = answer
     const names = answer.parts.map(part => part.name)
-    files.record(team.name, 'What it is made of', names.length === 0 ? 'One thing.' : `${answer.parts.map(part => `- ${part.name} (${part.people}): ${part.finished}`).join('\n')}\n\n${answer.together}`)
+    files.record(team.name, 'What is in it', names.length === 0 ? 'It is a file.' : `${answer.parts.map(part => `- ${part.name} (${part.kind}): ${part.finished}`).join('\n')}\n\n${answer.together}`)
     if (names.length === 0) {
       save(team)
       return

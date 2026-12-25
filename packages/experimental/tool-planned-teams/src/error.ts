@@ -7,7 +7,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
  * - `TEAM_PROVIDER_UNAVAILABLE` — the configured subagent provider is not registered; load it or change `subagentProvider`.
  * - `TEAM_PROVIDER_UNSUPPORTED` — the configured provider lacks preset selection, a depth limit, structured output, or
  *   model selection for a role that names a model, or it inherits parent context.
- * - `TEAM_NO_JOB` — the first planner hired before it wrote what everybody has to know and what is worth a team.
+ * - `TEAM_NO_JOB` — the first planner hired before it wrote what everybody has to know and what is a folder in this job.
  * - `TEAM_NONE` — the caller has no team, so the tool has nothing to work on.
  * - `TEAM_OVER` — the caller's own team is done, handed in or ended.
  * - `TEAM_UNKNOWN` — no team has the name given.
