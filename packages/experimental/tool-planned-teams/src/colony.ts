@@ -811,6 +811,13 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     return nudgeText(settings, leftNames(left))
   }
 
+  /** Give an agent that began as a worker the model of the managers, from its next request on. */
+  const manageOnRoute = async (team: Team): Promise<void> => {
+    const { route } = settings.manager
+    if (route === undefined || team.id === undefined) return
+    await ctx.subagents.selectModel(team.id, route, authority, life).catch((error: unknown) => { warn(`${team.name} manages with the model of a worker`, error) })
+  }
+
   const hire = async (by: Team | 'planner' | undefined, goal: string): Promise<string> => {
     const hirer = by === 'planner' ? undefined : by
     if (hirer === undefined) {
@@ -837,6 +844,12 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
     })
     hires.push(team)
     teams.push(team)
+    if (hirer?.role === 'worker') {
+      // Its file is a folder now, and it manages from here on, with the model of the managers.
+      hirer.role = 'manager'
+      files.record(hirer.name, 'Became a folder', `It hired for \`${ownName(team)}\`.`)
+      void manageOnRoute(hirer)
+    }
     files.record(team.name, `Hired by ${hirerOf(team)}`, team.goal)
     save(team)
     if (hirer !== undefined) {
@@ -942,10 +955,7 @@ export function openColony(ctx: Context, settings: Settings, opening: Opening): 
         asking.delete(team)
         if (isOver(team)) return
         takeAnswer(team, answer)
-        const { route } = settings.manager
-        if (wasWorker && team.role === 'manager' && route !== undefined && team.id !== undefined) {
-          await ctx.subagents.selectModel(team.id, route, authority, life).catch((error: unknown) => { warn(`${team.name} manages with the model of a worker`, error) })
-        }
+        if (wasWorker && team.role === 'manager') await manageOnRoute(team)
         tell(team, splitText(settings, partLines(team), answer.together))
       })().catch((error: unknown) => { warn(`it could not be asked what ${team.name} is made of`, error) })
       return 'It is asked what your goal is made of. The answer comes as a message.'

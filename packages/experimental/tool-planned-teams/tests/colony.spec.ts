@@ -181,6 +181,21 @@ describe('an agent whose piece is bigger than it looked', () => {
     expect([asked[0], asked.at(-1)]).toEqual([{ manages: false, model: 'mock' }, { manages: true, model: 'mock-manager' }])
   }, TIME)
 
+  it('manages from its first hire on, with the model of a manager, without having the question asked again', async () => {
+    const run = await openRun({ manager: { agentPreset: 'manager', provider: 'mock', model: 'mock-manager' } })
+    run.cast.play('lead', planner('Handbook: it can be read.'))
+    run.cast.play('question: Handbook: it can be read.', madeOf({}))
+    run.cast.play(/^question: Maps/, madeOf({}))
+    run.cast.play('handbook', manager(['maps']))
+    run.cast.play('handbook/maps', maker())
+    await run.begin()
+
+    expect(await run.team('handbook')).toMatchObject({ role: 'manager', state: 'done' })
+    expect(await run.read('colony/records/handbook.md')).toContain('Became a folder')
+    const models = run.cast.heard.filter(({ who }) => who === 'handbook').map(({ model }) => model)
+    expect([models[0], models.at(-1)]).toEqual(['mock', 'mock-manager'])
+  }, TIME)
+
   it('cannot hire on the deepest level', async () => {
     const run = await openRun({}, { maxDepth: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
