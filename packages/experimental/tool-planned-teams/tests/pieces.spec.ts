@@ -50,6 +50,17 @@ describe('the name of a team', () => {
     expect(partsMeant('blocks: all.', ground, 'skyline')).toEqual(['Mid-ground blocks', 'Foreground blocks'])
   })
 
+  it('knows a part by the short name it gives itself, and by quotes and brackets in the title', () => {
+    const finishes = [part('Material: tan siding ("Siding_Tan")'), part('Material: moist soil/mulch (Soil_Mulch)'), part('Conifers (near)'), part('Lawn / terrain')]
+    const inFinishes = (goal: string): string[] => partsMeant(goal, finishes, 'materials')
+    expect(inFinishes('Folder "Materials: outside" [Siding_Tan, Soil_Mulch]: one module.')).toEqual([finishes[0]?.name, finishes[1]?.name])
+    expect(inFinishes('File "Material: tan siding (Siding_Tan)": one module.')).toEqual([finishes[0]?.name])
+    expect(inFinishes('scripts/ground.py [lawn/terrain, Soil_Mulch] (a file): one module.')).toEqual([finishes[1]?.name, finishes[3]?.name])
+    // A word that only says more is no short name, and what stands behind the title does not count.
+    expect(inFinishes('scripts/fence.py (near): one module.')).toEqual([])
+    expect(inFinishes('Fence: stands on "Soil_Mulch" and [lawn/terrain].')).toEqual([])
+  })
+
   it('finds the part a goal is about that is put in other words or begins with the hirer\'s own name', () => {
     const row = [part('White neighbour house behind the main house'), part('White picket fence at the neighbour house'), part('Row of houses across the street')]
     const inRow = (goal: string): string[] => partsMeant(goal, row, 'back-houses')
