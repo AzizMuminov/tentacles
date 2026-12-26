@@ -38,7 +38,7 @@ describe('a goal of one thing', () => {
       yield call('hand_in', { account: 'Now with maps.' })
     })
     run.cast.play('planner: look handbook', async function* () {
-      yield call('judge', { team: 'handbook', found: 'There is no map.', missing: 'The maps.' })
+      yield call('judge', { team: 'handbook', found: 'There is no map.', verdict: 'sent back', missing: 'The maps.' })
     })
     await run.begin()
 
@@ -47,6 +47,30 @@ describe('a goal of one thing', () => {
     expect(heard).toContain('Where `handbook` stands. The goal: Handbook: it can be read.\n\nState: working. Get in what is missing: The maps.')
     expect(run.told('planner: look handbook').join('\n')).toContain('Earlier looks sent it back for:\n- The maps.')
     expect((await run.team('handbook')).state).toBe('done')
+  }, TIME)
+
+  it('takes no result while whoever judges leaves open whether it goes back', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Handbook: it can be read.'))
+    run.cast.play('handbook', async function* () {
+      yield call('hand_in', { account: 'Done.' })
+      yield call('hand_in', { account: 'Now with maps.' })
+    })
+    const refused: string[] = []
+    run.cast.play('planner: look handbook', async function* () {
+      // All it wants done stands in `found`.
+      refused.push(yield call('judge', { team: 'handbook', found: 'It has no maps. Draw them.' }))
+      refused.push(yield call('judge', { team: 'handbook', found: 'It has no maps. Draw them.', verdict: 'sent back' }))
+      refused.push(yield call('judge', { team: 'handbook', found: 'It has no maps.', verdict: 'taken', missing: 'The maps.' }))
+      yield call('judge', { team: 'handbook', found: 'It has no maps.', verdict: 'sent back', missing: 'The maps.' })
+    })
+    await run.begin()
+
+    expect(refused[0]).toContain('verdict')
+    expect(refused[1]).toContain('`sent back` needs `missing`')
+    expect(refused[2]).toContain('a result that is `taken` lacks nothing')
+    expect(run.told('handbook')[1]).toContain('A planner found: It has no maps.\n\nMissing: The maps.')
+    expect(await run.read('colony/records/handbook.md')).toMatch(/## Not taken by A planner[^]*## Taken by A planner/)
   }, TIME)
 })
 
@@ -96,6 +120,24 @@ describe('a goal of several things', () => {
     expect(await run.read('colony/records/handbook.md')).toContain('It was called a folder, and fewer than two things in it were named.')
   }, TIME)
 
+  it('lets size count for a folder right under the top, and for none above or below it', async () => {
+    const run = await openRun()
+    run.cast.play('lead', planner('Handbook: it can be read.'))
+    run.cast.play('question: Handbook: it can be read.', madeOf({ Chapters: 'folder', Maps: 'file' }))
+    run.cast.play(/^question: chapters/, madeOf({ North: 'folder', South: 'file' }))
+    run.cast.play(/^question: north/, madeOf({ Streets: 'file', Parks: 'file' }))
+    run.cast.play('handbook', manager(['chapters', 'maps']))
+    run.cast.play('handbook/chapters', manager(['north', 'south']))
+    run.cast.play('handbook/chapters/north', manager(['streets', 'parks']))
+    run.cast.play(/^handbook\/(maps|chapters\/(south|north\/(streets|parks)))$/, maker())
+    await run.begin()
+
+    const size = 'It counts how much of the whole result a thing makes up.'
+    expect(run.told('question: Handbook: it can be read.')[0]).not.toContain(size)
+    expect(run.told('question: chapters: it can be used.')[0]).toContain(size)
+    expect(run.told('question: north: it can be used.')[0]).not.toContain(size)
+  }, TIME)
+
   it('sends a part back with what its hirer misses', async () => {
     const run = await openRun({ plannerLooks: 1 })
     run.cast.play('lead', planner('Handbook: it can be read.'))
@@ -104,11 +146,11 @@ describe('a goal of several things', () => {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Index: every street.' })
       yield* restUntil(/`handbook\/maps` has handed in/)
-      yield call('judge', { team: 'handbook/maps', found: 'One map.', missing: 'The second map.' })
+      yield call('judge', { team: 'handbook/maps', found: 'One map.', verdict: 'sent back', missing: 'The second map.' })
       yield* restUntil(/`handbook\/maps` has handed in, for the 2\. time: Both maps\./)
-      yield call('judge', { team: 'maps', found: 'Both maps.' })
+      yield call('judge', { team: 'maps', found: 'Both maps.', verdict: 'taken' })
       yield* restUntil(/`handbook\/index` has handed in/)
-      yield call('judge', { team: 'index', found: 'Every street.' })
+      yield call('judge', { team: 'index', found: 'Every street.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     run.cast.play('handbook/maps', async function* () {
@@ -136,7 +178,7 @@ describe('a goal of several things', () => {
       yield call('hire', { goal: 'Maps: both.' })
       isEarly = true
       heard = yield call('hand_in', { account: 'Nothing yet.' })
-      yield call('judge', { team: 'maps', found: 'Both maps.' })
+      yield call('judge', { team: 'maps', found: 'Both maps.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     run.cast.play('handbook/maps', async function* () {
@@ -243,8 +285,8 @@ describe('an agent that ends its turn with its goal open', () => {
       heard += yield call('change_team', { team: 'handbook/maps', end: 'It stopped.' })
       heard += yield call('hire', { goal: 'Maps: both.' })
       while (!/maps-2` has handed in/.test(heard) || !/text` has handed in/.test(heard)) heard += yield say('I wait.')
-      yield call('judge', { team: 'maps-2', found: 'Both maps.' })
-      yield call('judge', { team: 'text', found: 'All of it.' })
+      yield call('judge', { team: 'maps-2', found: 'Both maps.', verdict: 'taken' })
+      yield call('judge', { team: 'text', found: 'All of it.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     run.cast.play('handbook/maps', async function* () { yield say('I cannot draw.') })
@@ -447,7 +489,7 @@ describe('a standstill', () => {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('change_team', { team: 'maps', paused: true })
       yield* restUntil(/maps` has handed in/)
-      yield call('judge', { team: 'maps', found: 'Both maps.' })
+      yield call('judge', { team: 'maps', found: 'Both maps.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     run.cast.play('handbook/maps', async function* () {
@@ -514,7 +556,7 @@ describe('from outside', () => {
     run.cast.play('question: Handbook: it can be read.', madeOf({ Maps: 'file', Text: 'file' }))
     run.cast.play('handbook', async function* () {
       yield* workUntil(/index` has handed in/)
-      yield call('judge', { team: 'index', found: 'It lists every page.' })
+      yield call('judge', { team: 'index', found: 'It lists every page.', verdict: 'taken' })
       yield* manager(['maps', 'text'])('')
     })
     run.cast.play(/^(poster|handbook\/.*)$/, maker())
@@ -541,12 +583,12 @@ describe('from outside', () => {
       yield call('hire', { goal: 'Maps: both.' })
       yield call('hire', { goal: 'Text: all of it.' })
       yield* restUntil(/maps` has handed in/)
-      yield call('judge', { team: 'maps', found: 'Both maps.' })
+      yield call('judge', { team: 'maps', found: 'Both maps.', verdict: 'taken' })
       yield* restUntil(/The user changed the goal of `handbook\/maps`, which was done\./)
       yield* restUntil(/maps` has handed in, for the 2\. time/)
-      yield call('judge', { team: 'maps', found: 'Three maps.' })
+      yield call('judge', { team: 'maps', found: 'Three maps.', verdict: 'taken' })
       yield* restUntil(/text` has handed in/)
-      yield call('judge', { team: 'text', found: 'All of it.' })
+      yield call('judge', { team: 'text', found: 'All of it.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     run.cast.play('handbook/maps', async function* () {
@@ -607,7 +649,7 @@ describe('a stopped run', () => {
     const second = await openRun({ plannerLooks: 1, continueRun: true }, { folder: first.folder })
     second.cast.play('handbook', async function* () {
       yield* restUntil(/`handbook\/text` has handed in/)
-      yield call('judge', { team: 'handbook/text', found: 'All of it.' })
+      yield call('judge', { team: 'handbook/text', found: 'All of it.', verdict: 'taken' })
       yield* handingInWhenDone()
     })
     second.cast.play('handbook/text', maker('All of it.'))

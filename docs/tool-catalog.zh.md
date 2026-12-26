@@ -2334,7 +2334,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
 
 ### `judge`
 
-亲自打开交给你的成果之后，说明你看到了什么。不写 `missing` 就接受它。写了 `missing` 就退回它。
+亲自打开交给你的成果之后，说明你看到了什么，以及你是接受它还是退回它。
 
 ```json
 {
@@ -2348,14 +2348,23 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
       "type": "string",
       "description": "What you saw when you opened the result."
     },
+    "verdict": {
+      "type": "string",
+      "description": "`taken` ends the work on it. `sent back` has its team go on with what is missing.",
+      "enum": [
+        "taken",
+        "sent back"
+      ]
+    },
     "missing": {
       "type": "string",
-      "description": "What it still lacks, exactly enough to act on. Leave it out to take the result."
+      "description": "Goes with `sent back`: what it still lacks, exactly enough to act on."
     }
   },
   "required": [
     "team",
-    "found"
+    "found",
+    "verdict"
   ]
 }
 ```

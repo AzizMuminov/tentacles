@@ -16,19 +16,29 @@ import { FOLDERS_TEXT } from './texts.ts'
 export const OPENING_TEXT = 'You are asked one question, which stands at the end of this message: what is in the folder of one piece of work? You do not do this work, and you look nothing up: others do that. Answer from what stands here. First comes what the user asked for, then the goal, in the words that were written to the one who reaches it.'
 
 /**
+ * How large a thing is within the whole decides who makes it. Without these words it was chance whether a building that fills a
+ * fifth of the user's picture got a team or one worker (12 of 36 times a team, 35 of 36 with them). They stand only in the
+ * question about a folder right under the top, where the whole is what the user asked for: asked about every folder, they
+ * divided the far background without an end, since each folder is a whole of its own.
+ */
+const SIZE_TEXT = 'It counts how much of the whole result a thing makes up. What makes up much of it is a folder, even when it is one thing: its own parts are what is in it. What makes up little of it is a file, even when there are many of it.'
+
+/**
  * What is asked about a goal, after {@link FOLDERS_TEXT}. Three things in it came from answers that went wrong: the whole job
  * was called a file where it ends in one document (4 of 10 times), so it is asked about as the top folder; a quarter of what
- * was named were lists, notes and test pictures; and without the last two sentences a research question was divided without
- * an end, because every opened folder named more.
- * @param isTop - whether no goal is above this one.
+ * was named were lists, notes and test pictures, or with a smaller model the scripts and files an order asks to be handed in
+ * (28 of 103), so all of these are named as what goes with a thing; and without the last two sentences a research question was
+ * divided without an end, because every opened folder named more.
+ * @param above - how many goals stand above this one.
  * @returns the question.
  */
-export const question = (isTop: boolean): string => [
-  `It is a tree of work, not of paths on a disk${isTop ? ', and the goal is the folder at the top of it.' : '. The goal is one folder or one file in it.'} What is in the goal?`,
+export const question = (above: number): string => [
+  `It is a tree of work, not of paths on a disk${above === 0 ? ', and the goal is the folder at the top of it.' : '. The goal is one folder or one file in it.'} What is in the goal?`,
   'Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself.',
+  ...above === 1 ? [SIZE_TEXT] : [],
   'Putting them together and checking the whole is not one of them; somebody else does that afterwards.',
-  'Neither are the notes, lists and tests that go with a thing: whoever makes the thing makes them too.',
-  isTop ? 'Only when the whole job is so small that one worker makes all of it alone, call the goal a file.' : 'If the goal is a file, say so.',
+  'Neither are the files a thing is handed in as, nor the scripts, test pictures, notes and lists that go with it: whoever makes the thing makes them too.',
+  above === 0 ? 'Only when the whole job is so small that one worker makes all of it alone, call the goal a file.' : 'If the goal is a file, say so.',
   'Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.',
 ].join(' ')
 
@@ -94,7 +104,7 @@ export function questionText(spec: {
     `The goal, in the words that were written to the one who reaches it, not to you:\n\n<goal>\n${spec.goal}\n</goal>`,
     `What exists so far: ${spec.exists}`,
     ...spec.measure.length === 0 ? [] : [measureText(spec.measure)],
-    `${FOLDERS_TEXT} ${question(spec.above.length === 0)}`,
+    `${FOLDERS_TEXT} ${question(spec.above.length)}`,
   ].join('\n\n')
 }
 
