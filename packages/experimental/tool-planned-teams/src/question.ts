@@ -26,8 +26,9 @@ const SIZE_TEXT = 'It counts how much of the whole result a thing makes up. What
 /**
  * What is asked about a goal, after {@link FOLDERS_TEXT}. Three things in it came from answers that went wrong: the whole job
  * was called a file where it ends in one document (4 of 10 times), so it is asked about as the top folder; a quarter of what
- * was named were lists, notes and test pictures; and without the last two sentences a research question was divided without
- * an end, because every opened folder named more.
+ * was named were lists, notes and test pictures, or with a smaller model the scripts and files an order asks to be handed in
+ * (28 of 103), so all of these are named as what goes with a thing; and without the last two sentences a research question was
+ * divided without an end, because every opened folder named more.
  * @param above - how many goals stand above this one.
  * @returns the question.
  */
@@ -36,7 +37,7 @@ export const question = (above: number): string => [
   'Name the things in it, each with what it has to be when it is finished, and say for each whether it is a file or a folder itself.',
   ...above === 1 ? [SIZE_TEXT] : [],
   'Putting them together and checking the whole is not one of them; somebody else does that afterwards.',
-  'Neither are the notes, lists and tests that go with a thing: whoever makes the thing makes them too.',
+  'Neither are the files a thing is handed in as, nor the scripts, test pictures, notes and lists that go with it: whoever makes the thing makes them too.',
   above === 0 ? 'Only when the whole job is so small that one worker makes all of it alone, call the goal a file.' : 'If the goal is a file, say so.',
   'Name only what lies directly in it, not what is inside its folders. Name only what is known to be in it now; what the work shows later goes in then.',
 ].join(' ')
